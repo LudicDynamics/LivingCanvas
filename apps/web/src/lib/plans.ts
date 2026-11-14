@@ -37,9 +37,9 @@ export interface PlanTier {
 const n = (v: number) => v.toLocaleString('en-US');
 
 /**
- * Voice Live (voice calls) works on canvas.worldlines.gg? false: every plan line that
- * sells the minutes says 「即将开放 / Coming soon」 (the minutes stay). Flip to true to remove every label at once —
- * the billing side has its own switch, VOICE_LIVE_AVAILABLE in services/billing (config.voiceLiveAvailable).
+ * Voice Live (voice calls) works on canvas.worldlines.gg? true since (false from 2026-10-06: every plan
+ * line that sold the minutes said 「即将开放 / Coming soon」). False puts every label back at once — the billing side has
+ * its own switch, VOICE_LIVE_AVAILABLE in services/billing (config.voiceLiveAvailable).
  * It is also what puts the call button in the tab: browser-mode.ts switches the in-tab server to voice-live
  * (tickets from the AI service) only when this is true.
  *
@@ -48,13 +48,45 @@ const n = (v: number) => v.toLocaleString('en-US');
  * keys) does not read it: there the call entry shows when that voice-live is configured / running,
  * whatever the plan. Plan copy never sells local calls as minutes.
  */
-export const VOICE_LIVE_AVAILABLE = false;
+export const VOICE_LIVE_AVAILABLE = true;
+
+/** A plan's Voice Live minutes. `monthly: null` = no monthly cap; `creditsPerMinute` = what a minute past `daily` costs. */
+export interface VoiceLiveAllowance {
+  /** Minutes a day the plan includes (null = no daily allowance, the guest's monthly one only). */
+  daily: number | null;
+  /** At most this many minutes a month (null = no monthly cap). */
+  monthly: number | null;
+  /** Past `daily` the minutes are paid in credits, this many a minute (absent = not sold past `daily`) … */
+  creditsPerMinute?: number;
+  /** … up to this many minutes a day in all (absent = no cap). */
+  dailyMax?: number;
+}
+
+/**
+ * Voice Live minutes by plan
+ * a guest 10 a month; free 10 a day, at most 60 a month; story / supporter /
+ * paid (Traveler) 60 a day included, then credits a minute up to 120 a day; vivid (Voyager) 180 a day included, then
+ * credits a minute with no cap; a paid minute is 60 credits. Neither paid tier has a monthly cap. Display copies of the
+ * service's numbers (editable in the platform admin): this table is the one place the canvas states them.
+ */
+export const VOICE_LIVE_MINUTES: Record<PlanId | 'guest', VoiceLiveAllowance> = {
+  guest: { daily: null, monthly: 10 },
+  free: { daily: 10, monthly: 60 },
+  story: { daily: 60, monthly: null, creditsPerMinute: 60, dailyMax: 120 },
+  vivid: { daily: 180, monthly: null, creditsPerMinute: 60 },
+};
 
 /** The Voice Live minutes line of a plan: coming soon until VOICE_LIVE_AVAILABLE. */
-export function voiceLiveLine(minutes: number, available: boolean = VOICE_LIVE_AVAILABLE): PlanLine {
-  return available
-    ? { key: 'Voice Live {minutes} min a month (experimental)', vars: { minutes: String(minutes) } }
-    : { key: 'Voice calls (Voice Live) {minutes} min a month (coming soon)', vars: { minutes: String(minutes) } };
+export function voiceLiveLine(minutes: VoiceLiveAllowance, available: boolean = VOICE_LIVE_AVAILABLE): PlanLine {
+  if (!available) return { key: 'Voice calls (Voice Live): coming soon' };
+  const daily = String(minutes.daily ?? 0);
+  if (minutes.creditsPerMinute !== undefined) {
+    const credits = String(minutes.creditsPerMinute);
+    return minutes.dailyMax !== undefined
+      ? { key: 'Voice Live {daily} min a day included, then {credits} credits a minute up to {max} min a day (experimental)', vars: { daily, credits, max: String(minutes.dailyMax) } }
+      : { key: 'Voice Live {daily} min a day included, then {credits} credits a minute, no cap (experimental)', vars: { daily, credits } };
+  }
+  return { key: 'Voice Live {daily} min a day, up to {monthly} min a month (experimental)', vars: { daily, monthly: String(minutes.monthly ?? 0) } };
 }
 
 /** Per-plan contents: the v3 table (00-总览.md §4), the lines that tell the tiers apart (+ cloud storage, 2026-10-03:
@@ -68,7 +100,7 @@ export const PLAN_TIERS: PlanTier[] = [
       // day for everyone to claim with a click (replaces 0008's 8 days × 100 then 50, and the 1,500 trial)
       { key: 'A {gift}-credit newcomer gift, added automatically (valid {days} days); {daily} credits to claim every day', vars: { gift: n(500), days: '30', daily: n(100) } },
       { key: '{count} live images within the trial', vars: { count: '3' } },
-      { key: 'No Voice Live' },
+      voiceLiveLine(VOICE_LIVE_MINUTES.free),
       { key: '{saves} cloud saves · {gib} GiB cloud space', vars: { saves: '30', gib: '1' } },
     ],
   },
@@ -78,7 +110,7 @@ export const PLAN_TIERS: PlanTier[] = [
     lines: [
       { key: '{count} credits every month', vars: { count: n(5000) } },
       { key: '{count} small live images a month included', vars: { count: '40' } },
-      voiceLiveLine(30),
+      voiceLiveLine(VOICE_LIVE_MINUTES.story),
       { key: '{saves} cloud saves · {gib} GiB cloud space', vars: { saves: '100', gib: '5' } },
     ],
   },
@@ -88,7 +120,7 @@ export const PLAN_TIERS: PlanTier[] = [
     lines: [
       { key: '{count} credits every month', vars: { count: n(8000) } },
       { key: '{count} live images a month included', vars: { count: '80' } },
-      voiceLiveLine(120),
+      voiceLiveLine(VOICE_LIVE_MINUTES.vivid),
       { key: 'Unlimited cloud saves · {gib} GiB cloud space', vars: { gib: '20' } },
     ],
   },
@@ -102,6 +134,8 @@ export const PLAN_NOTES: PlanLine[] = [
   { key: 'Monthly or yearly, JPY or USD — chosen at checkout.' },
   // storage quotas by plan: worlds are never limited
   { key: 'Make as many worlds as you like. Published worlds do not use your cloud space.' },
+  // Voice Live for guests: the trial world, without signing in
+  ...(VOICE_LIVE_AVAILABLE ? [{ key: 'Without signing in, you can try Voice Live for {minutes} min a month.', vars: { minutes: String(VOICE_LIVE_MINUTES.guest.monthly) } }] : []),
 ];
 
 /** ¥9,800 · US$6.99 */

@@ -10,5 +10,6 @@
 .live-call-status__minutes--low { color: var(--rust); }
 .live-call-status__notice { flex-basis: 100%; margin: 0; color: var(--ink); }
 .live-call-status__upgrade { color: var(--rust); text-decoration: underline; }
+button.live-call-status__upgrade { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 @keyframes live-call-status-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .live-call-status__bot--thinking .live-call-status__dot { animation: none; } }

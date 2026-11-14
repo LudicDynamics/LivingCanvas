@@ -15,7 +15,7 @@
  * The guest trial's own (lib/guest-trial.ts): trial / trial-low (credits used up / nearly), unlock (another
  * world), cloud (saving to the cloud), ending (a trial ending reached).
  */
-export type AccountReason = 'play' | 'publish' | 'trial' | 'trial-low' | 'unlock' | 'cloud' | 'ending' | null;
+export type AccountReason = 'play' | 'publish' | 'trial' | 'trial-low' | 'unlock' | 'cloud' | 'ending' | 'call' | null;
 
 /** A mounted account panel, as the opener sees it. */
 export interface AccountOpener {

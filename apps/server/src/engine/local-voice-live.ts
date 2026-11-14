@@ -137,6 +137,47 @@ export function localVoiceLiveInEffect(env: NodeJS.ProcessEnv = process.env): bo
   return true;
 }
 
+/** What the startup line knows about this computer's own voice-live once `boot()` settled. */
+export interface LocalVoiceLiveOutcome {
+  configFile: string;
+  /** voice.json parsed: its checkout and port. */
+  conf: Pick<LocalVoiceConf, 'dir' | 'port'> | null;
+  /** voice.json exists but is refused (the message names a field, never a value). */
+  confError?: string | null;
+  /** Something healthy was already on the port, or this server started it. */
+  how?: 'reused' | 'spawned';
+  /** Why it is not up (already redacted). */
+  failed?: string;
+}
+
+const tildePath = (p: string, home: string) => (home && (p === home || p.startsWith(home + path.sep)) ? `~${p.slice(home.length)}` : p);
+/** Host (and port) only: a URL may carry a token in its query or user info, which never reaches a log. */
+const hostOnly = (raw: string) => { try { return new URL(raw).host || '(no host)'; } catch { return '(not a URL)'; } };
+
+/**
+ * Pure: the ONE startup line saying which voice-live calls use and why, e.g.
+ * `voice-live: local (reused :8777)` or `voice-live: remote VOICE_LIVE_URL=ai.example.com`.
+ * Never a token, never an env value: URLs are reduced to their host.
+ */
+export function voiceLiveStartupLine(env: NodeJS.ProcessEnv = process.env, local?: LocalVoiceLiveOutcome, home: string = os.homedir()): string {
+  const declared = (env.VOICE_LIVE_URL ?? '').trim();
+  const tickets = (env.VOICE_LIVE_TICKETS_URL ?? '').trim();
+  if (declared) return `voice-live: remote VOICE_LIVE_URL=${hostOnly(declared)}`;
+  if (tickets) return `voice-live: remote VOICE_LIVE_TICKETS_URL=${hostOnly(tickets)}`;
+  if ((env.AIRP_LOCAL_VOICE_LIVE ?? '').trim() === '0') return 'voice-live: disabled (AIRP_LOCAL_VOICE_LIVE=0)';
+  const file = tildePath(local?.configFile ?? voiceConfigFile(env), home);
+  if (!local?.conf) {
+    return local?.confError
+      ? `voice-live: local failed (${file}: ${local.confError})`
+      : `voice-live: not configured (no ${file})`;
+  }
+  const port = local.conf.port;
+  if (local.failed) return `voice-live: local failed on :${port} (${local.failed})`;
+  if (local.how === 'reused') return `voice-live: local (reused :${port})`;
+  if (local.how === 'spawned') return `voice-live: local (spawned from ${file} dir=${tildePath(local.conf.dir, home)} :${port})`;
+  return `voice-live: local (${file} :${port})`;
+}
+
 /** GET http://127.0.0.1:<port>/healthz → 200 within `timeoutMs`. */
 export function probeHealthz(port: number, timeoutMs = 1_500): Promise<boolean> {
   return new Promise((resolve) => {
@@ -181,7 +222,7 @@ export interface LocalVoiceLiveDeps {
 }
 
 export interface LocalVoiceLive {
-  /** Background start when voice.json exists (never throws, never awaited by the caller). */
+  /** Background start when voice.json exists (never throws, never awaited by the caller); logs the startup line once it settled. */
   boot(): void;
   /** Reuse or spawn, single-flight; resolves with the status when settled. */
   ensure(): Promise<LocalVoiceLiveStatus>;
@@ -249,6 +290,8 @@ export function createLocalVoiceLive(deps: LocalVoiceLiveDeps = {}): LocalVoiceL
   let childExited = false;
   let stopping = false;
   let inflight: Promise<LocalVoiceLiveStatus> | null = null;
+  /** How the last successful run got a healthy voice-live (for the startup line). */
+  let how: 'reused' | 'spawned' | undefined;
 
   const set = (s: LocalVoiceLiveState, r?: string) => { state = s; reason = r; };
   const snapshot = (): LocalVoiceLiveStatus => ({
@@ -316,6 +359,7 @@ export function createLocalVoiceLive(deps: LocalVoiceLiveDeps = {}): LocalVoiceL
     if (!c) { set(confError ? 'failed' : 'off', confError ?? undefined); return snapshot(); }
     if (await healthy(c.port)) {
       set('ready');
+      if (!(child !== null && !childExited)) how = 'reused';
       return snapshot();
     }
     const ours = child !== null && !childExited;
@@ -336,7 +380,7 @@ export function createLocalVoiceLive(deps: LocalVoiceLiveDeps = {}): LocalVoiceL
     const until = Date.now() + startTimeoutMs;
     while (Date.now() < until) {
       if (childExited) return snapshot(); // the exit/error handler wrote the reason
-      if (await healthy(c.port)) { set('ready'); log('voice-live ready'); return snapshot(); }
+      if (await healthy(c.port)) { set('ready'); how = 'spawned'; log('voice-live ready'); return snapshot(); }
       await sleep(pollMs);
     }
     set('failed', `voice-live did not answer within ${Math.round(startTimeoutMs / 1000)}s — see voice-live.log`);
@@ -369,8 +413,17 @@ export function createLocalVoiceLive(deps: LocalVoiceLiveDeps = {}): LocalVoiceL
 
   return {
     boot() {
-      if (!loadConf()) { if (confError) set('failed', confError); return; }
-      void ensure().catch((e) => set('failed', e instanceof Error ? e.message : 'voice-live failed to start'));
+      const announce = () => log(voiceLiveStartupLine(env, {
+        configFile,
+        conf,
+        confError,
+        how: state === 'ready' ? how : undefined,
+        failed: state === 'failed' ? reason ?? 'voice-live failed to start' : undefined,
+      }));
+      if (!loadConf()) { if (confError) set('failed', confError); announce(); return; }
+      void ensure()
+        .catch((e) => { set('failed', e instanceof Error ? e.message : 'voice-live failed to start'); })
+        .finally(announce);
     },
     ensure,
     async refresh() {

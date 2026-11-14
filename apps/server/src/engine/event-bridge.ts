@@ -575,8 +575,20 @@ export class EventBridge {
    */
   private tailEpoch = 0;
 
+  /** Sockets on the same server that carry something else (`/ws/stt`, `/ws/voice-live`): never fanned out to. */
+  private sideChannels = new WeakSet<object>();
+
   setWss(wss: WebSocketServer): void {
     this.wss = wss;
+  }
+
+  /**
+   * Keep one socket out of the fan-out. Every upgrade lands in the one
+   * `wss.clients` set, so without this an audio socket (voice-live, stt) would
+   * receive every engine frame too.
+   */
+  excludeFromFanOut(client: object): void {
+    this.sideChannels.add(client);
   }
 
   /**
@@ -612,6 +624,7 @@ export class EventBridge {
     }
     for (const client of this.wss.clients) {
       if (client.readyState !== 1 /* OPEN */) continue;
+      if (this.sideChannels.has(client)) continue;
       try {
         client.send(payload);
       } catch (err) {

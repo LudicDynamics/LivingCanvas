@@ -217,7 +217,10 @@ export function createCatalog(config: CatalogConfig): WorldCatalog {
       p = fetchBlob(file, world).finally(() => inflight.delete(file.sha256));
       inflight.set(file.sha256, p);
     }
-    return p;
+    // Every caller gets its own bytes: the worker hands a response body's buffer to the page as a
+    // transfer (worker.ts), which detaches it for anyone else holding the same array — the next
+    // transfer of it then throws DataCloneError, and a world file being written from it comes out empty.
+    return p.then((bytes) => bytes.slice());
   }
 
   async function fetchBlob(file: FileRef & { url?: string }, world?: { id: string; revision: number }): Promise<Uint8Array> {

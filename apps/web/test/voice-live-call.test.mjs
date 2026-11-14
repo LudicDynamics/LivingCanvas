@@ -96,15 +96,31 @@ test('the ticket refusal is named, with its billing link and reset date kept', a
   assert.deepEqual(seen.errors, [['minutes_exhausted', { billingUrl: 'https://worldlines.gg/billing', resetsAt: '2026-11-01T00:00:00.000Z' }]]);
 });
 
+test('the ticket refusals of the 2026-11-09 allowances: which cap ran out, the empty wallet, the guest out of minutes', async () => {
+  const daily = await call({ mode: 'error', code: 'quota_exceeded', status: 429, resetsAt: '2026-11-10T00:00:00.000Z', window: 'day' });
+  assert.deepEqual(daily.seen.errors, [['minutes_exhausted', { resetsAt: '2026-11-10T00:00:00.000Z', window: 'day' }]]);
+  const wallet = await call({ mode: 'error', code: 'insufficient_credits', status: 402, billingUrl: 'https://worldlines.gg/billing' });
+  assert.deepEqual(wallet.seen.errors, [['credits_exhausted', { billingUrl: 'https://worldlines.gg/billing' }]]);
+  const guest = await call({ mode: 'error', code: 'guest_voice_exhausted', status: 429 });
+  assert.deepEqual(guest.seen.errors, [['guest_exhausted', {}]]);
+});
+
 test('the ticket’s allowance reaches the store', async () => {
   const { seen } = await call({ mode: 'direct', url: 'wss://x/v', protocols: ['p'], remainingSeconds: 600 });
   assert.deepEqual(seen.allowance, [600]);
+  // vivid: no hard limit → null, the store shows no countdown
+  const vivid = await call({ mode: 'direct', url: 'wss://x/v', protocols: ['p'], remainingSeconds: null });
+  assert.deepEqual(vivid.seen.allowance, [null]);
 });
 
 test('close codes become reasons; an ordinary close is just a closed call', async () => {
   for (const [code, reason, expected] of [
     [4002, 'voice_minutes_exhausted', 'minutes_exhausted'],
     [4001, 'voice_call_time_limit', 'time_limit'],
+    [4003, 'voice_credits_exhausted', 'credits_exhausted'],
+    [4004, 'guest_voice_exhausted', 'guest_exhausted'],
+    [4402, 'insufficient_credits', 'credits_exhausted'],
+    [4429, 'guest_voice_exhausted', 'guest_exhausted'],
     [4429, 'concurrency_limit', 'call_in_progress'],
     [4429, 'quota_exceeded', 'minutes_exhausted'],
     [4403, 'plan_required', 'plan_required'],
@@ -133,6 +149,13 @@ test('a socket that never opened is a connection failure, not a closed call', as
 
 test('ticket codes map one to one; unknown ones stay generic', () => {
   assert.equal(ticketFailure('quota_exceeded'), 'minutes_exhausted');
+  assert.equal(ticketFailure('insufficient_credits'), 'credits_exhausted');
+  assert.equal(ticketFailure('voice_credits_exhausted'), 'credits_exhausted');
+  assert.equal(ticketFailure('guest_voice_exhausted'), 'guest_exhausted');
+  assert.equal(ticketFailure('voice_live_disabled'), 'voice_disabled');
+  assert.equal(ticketFailure('guest_not_allowed'), 'signed_out');
+  assert.equal(ticketFailure('guest_trial_unavailable'), 'guest_unavailable');
+  assert.equal(ticketFailure('billing_unavailable'), 'billing_unavailable');
   assert.equal(ticketFailure('plan_required'), 'plan_required');
   assert.equal(ticketFailure('wallet_not_supported'), 'plan_required');
   assert.equal(ticketFailure('concurrency_limit'), 'call_in_progress');

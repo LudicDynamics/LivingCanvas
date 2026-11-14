@@ -49,6 +49,19 @@
             "requiresReasoningContentOnAssistantMessages": true,
             "thinkingFormat": "deepseek"
           }
+        },
+        {
+          "id": "narration",
+          "name": "Worldlines Narration (Worldlines AI service only)",
+          "reasoning": true,
+          "input": ["text"],
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "maxTokensField": "max_tokens"
+          }
         }
       ]
     }

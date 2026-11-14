@@ -17,6 +17,13 @@
  * hanging up must not stop an agent the page is still using. Hanging up still
  * ENDS the chat: `close()` sends `character_talk_end` (via: voice), which gives
  * the writer its summary without stopping her.
+ *
+ * Who answers is the server's choice (apps/server engine/voice-canvas-brain.ts):
+ * its fast brain sends the call's frames to this socket only, as `voice_brain`
+ * (speech-clean, with turnId), and relayed up as they are; its line on the
+ * fan-out is marked `via: 'voice'` and never relayed (it would be said twice).
+ * With the full agent answering (AIRP_VOICE_BRAIN=agent, or an older server)
+ * the character's fan-out frames are relayed as before.
  */
 import {
   sendCanvasSocketFrame,
@@ -59,7 +66,13 @@ export function createBrainRelay(
     if (!closed) sendUpstream({ type: 'brain', frame });
   };
   const unsubscribe = bridge.subscribe((frame) => {
-    if (frame.characterId !== characterId || frame.savePath !== savePath || !UP.has(String(frame.type))) return;
+    if (frame.characterId !== characterId || frame.savePath !== savePath) return;
+    if (frame.type === 'voice_brain') {
+      const inner = frame.frame as Record<string, unknown> | undefined;
+      if (inner && typeof inner === 'object' && inner.characterId === characterId && inner.savePath === savePath && UP.has(String(inner.type))) up(inner);
+      return;
+    }
+    if (frame.via === 'voice' || !UP.has(String(frame.type))) return;
     up(frame);
   });
   return {

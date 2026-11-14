@@ -31,9 +31,10 @@ import { WriterFastPath } from './engine/writer-fast-path.js';
 import { handleSttStream, STT_STREAM_PATH } from './engine/stt-stream.js';
 import { handleVoiceLiveStream, VOICE_LIVE_STREAM_PATH } from './engine/voice-live-proxy.js';
 import { proxiedVoiceLiveLogsMetaOnly, proxiedVoiceLiveSpeaksFish, resolveVoiceLiveCast, voiceLiveCharacterOf, voiceLiveSavePathOf, voiceLiveSessionUrl } from './engine/voice-live-cast.js';
-import { createLocalVoiceLive, effectiveVoiceLiveUrl, localVoiceLiveInEffect } from './engine/local-voice-live.js';
+import { createLocalVoiceLive, effectiveVoiceLiveUrl, localVoiceLiveInEffect, voiceLiveStartupLine } from './engine/local-voice-live.js';
 import { voiceLiveRelaysBrain, voiceLiveSocketUrl, voiceLiveUpstreamHeaders } from './engine/voice-provider.js';
 import { createBrainRelay } from './engine/voice-live-brain.js';
+import { createCanvasVoiceSocket } from './engine/voice-canvas-brain.js';
 import { createFastBrain, readCharacterSoul, recordCallExchange, voiceBrainModeFromEnv, voiceModelEndpoint, worldLanguage } from './engine/voice-fast-brain.js';
 import { worldModelPreference } from './engine/world-models.js';
 import { characterSessionFile } from './engine/launch.js';
@@ -304,7 +305,9 @@ app.use('/api', createTtsRouter(REPO_ROOT, () => activeStore, root => lifecycle.
 // remote.json says where it is; started in the background at boot so a call does not wait, and
 // only the child started here is stopped on shutdown. Off in the browser build's tab (AIRP_LOCAL_VOICE_LIVE=0).
 const localVoiceLive = createLocalVoiceLive();
+// One startup line says which voice-live calls use and why (voiceLiveStartupLine); boot() writes it once settled.
 if (localVoiceLiveInEffect()) localVoiceLive.boot();
+else console.log(`[AIRP VoiceLive] ${voiceLiveStartupLine()}`);
 app.use('/api', createLiveRouter(() => activeStore, liveCalls, { localVoiceLive }));
 app.use('/api', createConnectionSettingsRouter(REPO_ROOT, {
   // The self-test probes the models the agents actually run on; `modelStatus`
@@ -416,6 +419,27 @@ app.get('*', (req, res, next) => {
   res.sendFile(path.join(WEB_DIST, 'index.html'));
 });
 
+/**
+ * The fast brain of one voice call line's character (engine/voice-fast-brain.ts): one streamed
+ * model call per line, its exchanges recorded into her history, its line on the canvas fan-out.
+ * Used by the /ws/voice-live proxy and by a direct call's page on the canvas /ws (voice-canvas-brain.ts).
+ */
+function callFastBrain(characterId: string, savePath: string, isCurrent: () => boolean, up: (frame: Record<string, unknown>) => void) {
+  return createFastBrain({
+    characterId,
+    worldRoot: savePath,
+    model: () => voiceModelEndpoint(REPO_ROOT, savePath, { worldHint: worldModelPreference(REPO_ROOT, savePath, 'character') }),
+    soul: () => readCharacterSoul(savePath, characterId),
+    language: () => worldLanguage(savePath),
+    readSession: () => { try { return readFileSync(characterSessionFile(savePath, characterId), 'utf8'); } catch { return null; } },
+    record: (player, reply) => isCurrent()
+      ? recordCallExchange(lifecycle, characterId, savePath, player, reply)
+      : Promise.resolve(),
+    broadcast: (frame) => { if (isCurrent()) eventBridge.broadcast(frame); },
+  }, up);
+}
+const saveIsCurrent = (savePath: string) => activeStore?.worldRoot === savePath && lifecycle.isWorldRootCurrent(savePath);
+
 // WebSocket client connection handling
 wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   // Connection-scoped liveness wiring (the design notes step 7 / §8, REVIEW
@@ -433,6 +457,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   });
   // Live voice input has its own socket; it never joins the event fan-out.
   if (req.url?.startsWith(STT_STREAM_PATH)) {
+    eventBridge.excludeFromFanOut(ws);
     handleSttStream(ws);
     return;
   }
@@ -440,6 +465,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   // §3). It carries audio, not canvas frames, so it never joins the fan-out and
   // never gets the replay — `voice-live-proxy.ts` owns this socket entirely.
   if (req.url?.startsWith(VOICE_LIVE_STREAM_PATH)) {
+    eventBridge.excludeFromFanOut(ws);
     const storeAtOpen = activeStore;
     const savePath = voiceLiveSavePathOf(req.url);
     if (!storeAtOpen || !savePath || storeAtOpen.worldRoot !== savePath || !lifecycle.isWorldRootCurrent(savePath)) {
@@ -472,7 +498,6 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     // A line said over the call is answered by the fast brain (one streamed model call, no tools,
     // engine/voice-fast-brain.ts) unless AIRP_VOICE_BRAIN=agent keeps the full agent on the line.
     const fastBrain = voiceBrainModeFromEnv() === 'fast';
-    const soulOf = (id: string) => readCharacterSoul(savePath, id);
     handleVoiceLiveStream(ws, {
       isCurrent,
       upstreamUrl: cast,
@@ -486,21 +511,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
             undefined,
             isCurrent,
             {
-              names: [soulOf(characterId).name],
-              fast: fastBrain
-                ? (up) => createFastBrain({
-                    characterId,
-                    worldRoot: savePath,
-                    model: () => voiceModelEndpoint(REPO_ROOT, savePath, { worldHint: worldModelPreference(REPO_ROOT, savePath, 'character') }),
-                    soul: () => soulOf(characterId),
-                    language: () => worldLanguage(savePath),
-                    readSession: () => { try { return readFileSync(characterSessionFile(savePath, characterId), 'utf8'); } catch { return null; } },
-                    record: (player, reply) => isCurrent()
-                      ? recordCallExchange(lifecycle, characterId, savePath, player, reply)
-                      : Promise.resolve(),
-                    broadcast: (frame) => { if (isCurrent()) eventBridge.broadcast(frame); },
-                  }, up)
-                : undefined,
+              names: [readCharacterSoul(savePath, characterId).name],
+              fast: fastBrain ? (up) => callFastBrain(characterId, savePath, isCurrent, up) : undefined,
             },
           )
         : undefined,
@@ -515,6 +527,17 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   //. Synchronous by design: no frame can interleave
   // between the ring snapshot and `replay_done`.
   eventBridge.replayTo(ws, activeStore?.worldRoot ?? null);
+
+  // A direct voice call's lines (ticket mode: the page relays voice-live's brain frames here as
+  // `via: 'voice'`) are answered by the fast brain, back to this socket only (voice-canvas-brain.ts).
+  const callBrains = createCanvasVoiceSocket({
+    mode: () => voiceBrainModeFromEnv(),
+    isCurrent: saveIsCurrent,
+    makeBrain: (characterId, savePath, up) => callFastBrain(characterId, savePath, () => saveIsCurrent(savePath), up),
+  }, (frame) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    try { ws.send(JSON.stringify(frame)); } catch { /* the socket is going */ }
+  });
 
   ws.on('message', async (raw: string) => {
     try {
@@ -666,12 +689,15 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
             throw new Error('The active world changed while the character was starting.');
           }
           if (activeStore) chatEnds.noteOpened(activeStore, String(data.characterId));
+          callBrains.noteStart(characterId, worldPath, data.recentContext);
           await lifecycle.ensureCharacter(data.characterId, worldPath);
         } catch (err: unknown) {
           console.error('[AIRP WS] Character start failed:', err);
           ws.send(JSON.stringify({ type: 'error', source: 'character', characterId: data.characterId, message: err instanceof Error ? err.message : String(err), savePath: worldPath }));
         }
       } else if (data.type === 'character_prompt') {
+        // A line said over a direct call: the fast brain answers it (AIRP_VOICE_BRAIN=agent: the agent, below).
+        if (callBrains.prompt(data)) return;
         // Resolve the request's source once. A queued turn must never read the
         // mutable active store later and silently move from save A to save B.
         const characterId = String(data.characterId);
@@ -769,6 +795,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
           if (!storeAtStart || !worldPath || activeStore !== storeAtStart || storeAtStart.worldRoot !== worldPath) {
             throw new Error('The active world changed before the character could be aborted.');
           }
+          // A barge-in on a direct call's line stops that line, not the agent.
+          if (callBrains.abort(characterId, worldPath)) return;
           await lifecycle.abortCharacter(characterId, worldPath);
         } catch (err: unknown) {
           console.warn('[AIRP WS] Character abort rejected:', err instanceof Error ? err.message : String(err));
@@ -784,6 +812,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
         // A chat ended but the agent stays (a voice call hung up while the
         // dialogue is open, the nook closed): only the writer's summary.
         if (storeAtMessageStart && isValidCharacterId(String(data.characterId))) {
+          // A call's lines reach her history before the writer's summary reads it.
+          if (data.via === 'voice') await callBrains.endCall(String(data.characterId), data.savePath);
           void chatEnds.end(storeAtMessageStart, String(data.characterId), { via: data.via === 'voice' ? 'voice' : 'dialogue', beat: data.beat !== false });
         }
       } else if (data.type === 'character_stop') {
@@ -835,6 +865,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   });
 
   ws.on('close', () => {
+    callBrains.close();
     console.log('[AIRP WS] Client disconnected');
   });
 });

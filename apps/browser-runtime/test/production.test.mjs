@@ -121,13 +121,14 @@ test('public list entry → catalog world (stub world.json, cover by URL, templa
 });
 
 // ── the guest trial ──
-function guestHarness(responses, guest = 'g1') {
+function guestHarness(responses, guest = 'g1', world = undefined) {
   const seen = [];
   const asked = [];
   const direct = async (url, init) => { seen.push({ url: String(url), headers: Object.fromEntries(new Headers(init?.headers).entries()) }); return responses.shift(); };
   const f = m.createGatewayFetch(direct, {
     base: BASE, product: 'livingcanvas', token: async () => null, guestToken: async () => guest,
     onAuthRequired: (reason) => { asked.push(reason ?? null); },
+    ...(world ? { world: () => world } : {}),
   });
   return { f, seen, asked };
 }
@@ -181,6 +182,46 @@ test('guest trial: speech is signed with the guest token (fish_cap fallback head
   assert.equal(r.headers.get('x-worldlines-tts-fallback'), 'fish->dashscope (fish_cap)');
   assert.equal(h.seen[0].headers.authorization, 'Bearer g1');
   assert.deepEqual(h.asked, []);
+});
+
+test('guest trial: a Voice Live ticket is signed with the guest token (niko 2026-11-09: 10 free minutes a month); used up → 429 guest_voice_exhausted as is, no trial popup', async () => {
+  const ok = new Response(JSON.stringify({ ticket: 'wlvt_x', url: 'wss://ai.example.test/v1/voice/live' }), { status: 201, headers: { 'content-type': 'application/json' } });
+  const h = guestHarness([ok], 'g1', 'last-train');
+  const r = await h.f(`${BASE}/voice/live/ticket`, { method: 'POST', body: '{}' });
+  assert.equal(r.status, 201);
+  assert.equal(h.seen[0].headers.authorization, 'Bearer g1');
+  // ai admits a guest's ticket only with the trial world named, like chat
+  assert.equal(h.seen[0].headers['x-worldlines-world'], 'last-train');
+  assert.deepEqual(h.asked, []);
+  const out = guestHarness([errorRes(429, 'guest_voice_exhausted')]);
+  const refused = await out.f(`${BASE}/voice/live/ticket`, { method: 'POST', body: '{}' });
+  assert.equal(refused.status, 429);
+  assert.equal((await refused.json()).error.code, 'guest_voice_exhausted');
+  assert.deepEqual(out.asked, []);
+});
+
+test('gateway: a Voice Live ticket refusal reaches the page as the service said it (no billing rewrite, no trial popup)', async () => {
+  for (const [status, code] of [[403, 'guest_not_allowed'], [503, 'guest_trial_unavailable'], [403, 'voice_live_disabled'], [402, 'insufficient_credits']]) {
+    const h = guestHarness([errorRes(status, code)], 'g1', 'last-train');
+    const r = await h.f(`${BASE}/voice/live/ticket`, { method: 'POST', body: '{}' });
+    assert.equal(r.status, status, code);
+    assert.equal((await r.json()).error.code, code);
+    assert.deepEqual(h.asked, [], code);
+  }
+  const paid = new Response(JSON.stringify({ error: { code: 'insufficient_credits', kind: 'voice', reason: 'insufficient_credits', overage_credits_per_minute: 60, billing_url: 'https://worldlines.gg/billing' } }), { status: 402 });
+  const body = await (await harness([paid]).f(`${BASE}/voice/live/ticket`, { method: 'POST', body: '{}' })).json();
+  assert.equal(body.error.overage_credits_per_minute, 60);
+  assert.equal(body.error.billing_url, 'https://worldlines.gg/billing');
+});
+
+test('gateway: a Voice Live quota stop keeps resets_at and quota (its limit: the day or the month) for the call ticket', async () => {
+  const quota = new Response(JSON.stringify({ error: { code: 'quota_exceeded', kind: 'voice', resets_at: '2026-11-10T00:00:00.000Z', quota: { kind: 'voice', limit: 'voice_daily_seconds' }, billing_url: 'https://worldlines.gg/billing' } }), { status: 429 });
+  const h = harness([quota]);
+  const body = await (await h.f(`${BASE}/voice/live/ticket`, { method: 'POST', body: '{}' })).json();
+  assert.equal(body.error.code, 'quota_exceeded');
+  assert.equal(body.error.resets_at, '2026-11-10T00:00:00.000Z');
+  assert.equal(body.error.quota.limit, 'voice_daily_seconds');
+  assert.equal(body.error.billing_url, 'https://worldlines.gg/billing');
 });
 
 test('guest trial: voice allowance used up (429 guest_tts_exhausted) → a non-retryable "quota exceeded" 429, no trial popup', async () => {

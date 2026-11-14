@@ -99,6 +99,11 @@ export interface WriterFabProps {
   note?: { id: string; text: string } | null;
   /** An authoring tool is armed (God Hand, chalk editing): presses on the canvas are its work, not "outside". */
   holdOpen?: boolean;
+  /**
+   * Drawn left of the ✎, on the same row. Gets the tray's own slip path, so a
+   * move picked there travels exactly like one picked from the tray, and a way to close the sheet.
+   */
+  beside?(api: { onSlip(slip: WriterSlip): void; closeSheet(): void }): React.ReactNode;
 }
 
 /** How long the ink mark blooms when new slips arrive. */
@@ -154,6 +159,7 @@ export function WriterFab({
   faces,
   note = null,
   holdOpen = false,
+  beside,
 }: WriterFabProps): React.ReactElement {
   const { t } = useLocale();
   const writer = useWriterState();
@@ -354,6 +360,8 @@ export function WriterFab({
         </div>
       )}
 
+      <div className="writer-fab__buttons">
+      {beside?.({ onSlip: (slip) => onSlip?.(slip), closeSheet: () => { if (open) onOpenChange(false); } })}
       <button
         ref={buttonRef}
         type="button"
@@ -370,6 +378,7 @@ export function WriterFab({
         {unused.length > 0 && <span className="writer-fab__count" data-testid="writer-count" aria-label={t('{count} moves for the writer', { count: unused.length })}>{unused.length}</span>}
         {writing && <span className="writer-fab__ring" aria-hidden="true" />}
       </button>
+      </div>
     </div>
   );
 }

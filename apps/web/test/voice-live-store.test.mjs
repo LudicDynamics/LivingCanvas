@@ -345,8 +345,18 @@ test('#7 the allowance becomes an end time; unlimited is null', async () => {
 
 test('#7 each refusal reads as its own reason, in the interface language, with the billing link kept', async () => {
   const cases = [
-    ['minutes_exhausted', { resetsAt: '2026-10-31T15:00:00.000Z', billingUrl: 'https://worldlines.gg/billing' }, 'zh-CN', '本月的通话分钟已用完，2026-11-01 恢复。'],
-    ['minutes_exhausted', {}, 'ja', '今月の通話時間を使い切りました。'],
+    ['minutes_exhausted', { resetsAt: '2026-10-31T15:00:00.000Z', billingUrl: 'https://worldlines.gg/billing', window: 'month' }, 'zh-CN', '本月的通话分钟已用完，2026-11-01 恢复。'],
+    ['minutes_exhausted', { window: 'month' }, 'ja', '今月の通話時間を使い切りました。'],
+    //: the daily caps (quota.limit voice_daily_seconds), Voyager's wallet, a guest's free minutes
+    ['minutes_exhausted', { resetsAt: '2026-11-09T15:00:00.000Z', window: 'day' }, 'zh-CN', '今天的通话分钟已用完，2026-11-10 恢复。'],
+    ['minutes_exhausted', { window: 'day' }, 'en', 'Today’s call minutes are used up. They come back tomorrow.'],
+    ['minutes_exhausted', {}, 'ko', '오늘 또는 이번 달 통화 시간을 모두 썼어요.'],
+    ['credits_exhausted', { billingUrl: 'https://worldlines.gg/billing' }, 'ja', '今日のプラン込みの通話時間を使い切り、クレジットも足りなくなりました。チャージすると通話を続けられます。'],
+    ['guest_exhausted', {}, 'zh-CN', '本月游客免费通话分钟已用完。登录或订阅后可以继续通话。'],
+    ['guest_exhausted', {}, 'en', 'This month’s free guest call minutes are used up. Sign in or subscribe to keep calling.'],
+    ['voice_disabled', {}, 'zh-CN', '语音通话暂时关闭了，请稍后再试。'],
+    ['guest_unavailable', {}, 'ko', '지금은 게스트 통화 한도를 확인할 수 없어요. 로그인해서 통화하거나 나중에 다시 시도해 주세요.'],
+    ['billing_unavailable', {}, 'ja', '通話時間を今は確認できません。少し待ってからもう一度お試しください。'],
     ['plan_required', { billingUrl: 'https://worldlines.gg/plans' }, 'ko', '현재 요금제에는 음성 통화가 포함되어 있지 않아요.'],
     ['call_in_progress', {}, 'en', 'You are already on a call in another tab or device. Hang up there first.'],
     ['line_busy', {}, 'zh-CN', '语音线路现在全部占线，过一分钟再试。'],
@@ -364,6 +374,7 @@ test('#7 each refusal reads as its own reason, in the interface language, with t
     assert.equal(snapshot.phase, 'error', reason);
     assert.equal(snapshot.error, text, reason);
     assert.equal(snapshot.billingUrl, detail.billingUrl, `${reason} keeps the billing link`);
+    assert.equal(snapshot.failure, reason, `${reason}: the status line offers the way on`);
   }
 });
 

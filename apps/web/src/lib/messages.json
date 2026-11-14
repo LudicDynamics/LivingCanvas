@@ -4577,10 +4577,10 @@
     "ko": "체험 기간에 실시간 이미지 {count}장",
     "en": "{count} live images during the trial"
   },
-  "No Voice Live": {
-    "zh-CN": "不含 Voice Live",
-    "ja": "Voice Live なし",
-    "ko": "Voice Live 없음"
+  "Voice Live {daily} min a day, up to {monthly} min a month (experimental)": {
+    "zh-CN": "Voice Live 每天 {daily} 分钟，每月最多 {monthly} 分钟（实验）",
+    "ja": "Voice Live 1日 {daily} 分、月 {monthly} 分まで（実験的）",
+    "ko": "Voice Live 하루 {daily}분, 한 달 최대 {monthly}분 (실험)"
   },
   "{count} credits every month": {
     "zh-CN": "每月 {count} 积分",
@@ -4597,15 +4597,25 @@
     "ja": "毎月 {count} 枚のリアルタイム画像（軽量）",
     "ko": "매월 실시간 소형 이미지 {count}장 포함"
   },
-  "Voice Live {minutes} min a month (experimental)": {
-    "zh-CN": "Voice Live 每月 {minutes} 分钟（实验）",
-    "ja": "Voice Live 毎月 {minutes} 分（実験的）",
-    "ko": "Voice Live 매월 {minutes}분 (실험)"
+  "Voice Live {daily} min a day included, then {credits} credits a minute up to {max} min a day (experimental)": {
+    "zh-CN": "Voice Live 每天含 {daily} 分钟，超出后每分钟 {credits} 积分，每天最多 {max} 分钟（实验）",
+    "ja": "Voice Live 1日 {daily} 分まで込み、超えた分は 1 分 {credits} クレジットで 1日 {max} 分まで（実験的）",
+    "ko": "Voice Live 하루 {daily}분 포함, 넘으면 1분에 {credits}크레딧으로 하루 최대 {max}분 (실험)"
   },
-  "Voice calls (Voice Live) {minutes} min a month (coming soon)": {
-    "zh-CN": "语音通话 Voice Live 每月 {minutes} 分钟（即将开放）",
-    "ja": "音声通話 Voice Live 毎月 {minutes} 分（近日提供予定）",
-    "ko": "음성 통화 Voice Live 매월 {minutes}분 (출시 예정)"
+  "Voice Live {daily} min a day included, then {credits} credits a minute, no cap (experimental)": {
+    "zh-CN": "Voice Live 每天含 {daily} 分钟，超出后每分钟 {credits} 积分，不设上限（实验）",
+    "ja": "Voice Live 1日 {daily} 分まで込み、超えた分は 1 分 {credits} クレジットで上限なし（実験的）",
+    "ko": "Voice Live 하루 {daily}분 포함, 넘으면 1분에 {credits}크레딧, 한도 없음 (실험)"
+  },
+  "Without signing in, you can try Voice Live for {minutes} min a month.": {
+    "zh-CN": "不登录也能每月试用 Voice Live {minutes} 分钟。",
+    "ja": "ログインしなくても Voice Live を毎月 {minutes} 分お試しできます。",
+    "ko": "로그인하지 않아도 매달 {minutes}분 동안 Voice Live 통화를 써 볼 수 있어요."
+  },
+  "Voice calls (Voice Live): coming soon": {
+    "zh-CN": "语音通话 Voice Live（即将开放）",
+    "ja": "音声通話 Voice Live（近日提供予定）",
+    "ko": "음성 통화 Voice Live (출시 예정)"
   },
   "One membership and one wallet for every Worldlines product.": {
     "zh-CN": "一个会员、一个钱包，通用于所有 Worldlines 产品。",
@@ -7073,6 +7083,36 @@
     "ja": "今月の通話時間を使い切りました。",
     "ko": "이번 달 통화 시간을 모두 썼어요."
   },
+  "Today’s call minutes are used up. They come back on {date}.": {
+    "zh-CN": "今天的通话分钟已用完，{date} 恢复。",
+    "ja": "今日の通話時間を使い切りました。{date} に戻ります。",
+    "ko": "오늘 통화 시간을 모두 썼어요. {date}에 다시 채워져요."
+  },
+  "Today’s call minutes are used up. They come back tomorrow.": {
+    "zh-CN": "今天的通话分钟已用完，明天恢复。",
+    "ja": "今日の通話時間を使い切りました。明日また使えます。",
+    "ko": "오늘 통화 시간을 모두 썼어요. 내일 다시 채워져요."
+  },
+  "Your call minutes for today or this month are used up.": {
+    "zh-CN": "今天或本月的通话分钟已用完。",
+    "ja": "今日または今月の通話時間を使い切りました。",
+    "ko": "오늘 또는 이번 달 통화 시간을 모두 썼어요."
+  },
+  "Today’s included call minutes are used up and your credits have run out. Top up to keep calling.": {
+    "zh-CN": "今天方案内含的通话分钟已用完，积分也不够了。充值后可以继续通话。",
+    "ja": "今日のプラン込みの通話時間を使い切り、クレジットも足りなくなりました。チャージすると通話を続けられます。",
+    "ko": "오늘 요금제에 포함된 통화 시간을 다 썼고 크레딧도 부족해요. 충전하면 계속 통화할 수 있어요."
+  },
+  "This month’s free guest call minutes are used up. Sign in or subscribe to keep calling.": {
+    "zh-CN": "本月游客免费通话分钟已用完。登录或订阅后可以继续通话。",
+    "ja": "今月のゲスト向け無料通話時間を使い切りました。ログインするかプランに登録すると通話を続けられます。",
+    "ko": "이번 달 게스트 무료 통화 시간을 모두 썼어요. 로그인하거나 구독하면 계속 통화할 수 있어요."
+  },
+  "Sign in or subscribe to keep making voice calls.": {
+    "zh-CN": "登录或订阅后可以继续语音通话。",
+    "ja": "ログインするかプランに登録すると、音声通話を続けられます。",
+    "ko": "로그인하거나 구독하면 음성 통화를 계속할 수 있어요."
+  },
   "The call reached its time limit. Call again to keep talking.": {
     "zh-CN": "这通电话到了时长上限，再打一次就能接着聊。",
     "ja": "通話が時間の上限に達しました。かけ直せば続けられます。",
@@ -7098,6 +7138,21 @@
     "zh-CN": "登录后才能语音通话。",
     "ja": "音声通話にはサインインが必要です。",
     "ko": "음성 통화를 하려면 로그인해 주세요."
+  },
+  "Voice calls are switched off for now. Try again later.": {
+    "zh-CN": "语音通话暂时关闭了，请稍后再试。",
+    "ja": "音声通話は現在停止中です。しばらくしてからもう一度お試しください。",
+    "ko": "음성 통화가 지금은 꺼져 있어요. 나중에 다시 시도해 주세요."
+  },
+  "Guest calls cannot be checked right now. Sign in to call, or try again later.": {
+    "zh-CN": "现在无法确认游客通话额度。登录后再打，或稍后再试。",
+    "ja": "ゲストの通話枠を今は確認できません。ログインして通話するか、しばらくしてからお試しください。",
+    "ko": "지금은 게스트 통화 한도를 확인할 수 없어요. 로그인해서 통화하거나 나중에 다시 시도해 주세요."
+  },
+  "Your call minutes cannot be checked right now. Try again in a moment.": {
+    "zh-CN": "现在无法确认你的通话分钟，请稍后再试。",
+    "ja": "通話時間を今は確認できません。少し待ってからもう一度お試しください。",
+    "ko": "지금은 통화 시간을 확인할 수 없어요. 잠시 후 다시 시도해 주세요."
   },
   "The connection to the call dropped. Check your network and try again.": {
     "zh-CN": "通话连接断了，请检查网络后再试。",
@@ -7125,10 +7180,10 @@
     "ja": "話している",
     "ko": "말하는 중"
   },
-  "{minutes} min left this month": {
-    "zh-CN": "本月还剩 {minutes} 分钟",
-    "ja": "今月の残り {minutes} 分",
-    "ko": "이번 달 {minutes}분 남음"
+  "{minutes} call min left": {
+    "zh-CN": "通话还剩 {minutes} 分钟",
+    "ja": "通話の残り {minutes} 分",
+    "ko": "통화 {minutes}분 남음"
   },
   "Less than 2 minutes left": {
     "zh-CN": "剩不到 2 分钟",
@@ -7139,6 +7194,11 @@
     "zh-CN": "获取更多分钟",
     "ja": "通話時間を増やす",
     "ko": "통화 시간 늘리기"
+  },
+  "Top up credits": {
+    "zh-CN": "充值积分",
+    "ja": "クレジットをチャージ",
+    "ko": "크레딧 충전"
   },
   "No world is open. Open a saved world before starting a call.": {
     "zh-CN": "当前没有打开的世界。请打开一个存档后再发起通话。",
@@ -8986,5 +9046,45 @@
     "zh-CN": "启动中",
     "ja": "起動中",
     "ko": "시작 중"
+  },
+  "What can I do now?": {
+    "zh-CN": "现在能做什么？",
+    "ja": "いま何ができる？",
+    "ko": "지금 뭘 할 수 있지?"
+  },
+  "Suggested": {
+    "zh-CN": "推荐",
+    "ja": "おすすめ",
+    "ko": "추천"
+  },
+  "✎ Writer": {
+    "zh-CN": "✎ 作家",
+    "ja": "✎ 作家",
+    "ko": "✎ 작가"
+  },
+  "Nothing suggested right now — the list below has everything on this layer.": {
+    "zh-CN": "现在没有特别推荐——下面是这一层能做的全部事情。",
+    "ja": "いまは特におすすめはありません。下にこの場所でできることがすべてあります。",
+    "ko": "지금은 특별한 추천이 없어요. 아래에 이곳에서 할 수 있는 모든 것이 있어요."
+  },
+  "Everything here": {
+    "zh-CN": "这里还能做",
+    "ja": "ここでできること",
+    "ko": "여기서 할 수 있는 것"
+  },
+  "Still stuck? Ask the writer for a hint": {
+    "zh-CN": "还是不知道？问作家要一条提示",
+    "ja": "まだ迷う？作家にヒントを頼む",
+    "ko": "그래도 모르겠다면? 작가에게 힌트 요청"
+  },
+  "The writer leaves one hint note; it counts as a writer turn.": {
+    "zh-CN": "作家会写一张提示便签，算一次作家回合。",
+    "ja": "作家がヒントのメモを一枚書きます。作家のターン1回分です。",
+    "ko": "작가가 힌트 메모를 한 장 남겨요. 작가 턴 1회로 계산돼요."
+  },
+  "✦ A hint, please: what can I do now?": {
+    "zh-CN": "✦ 给我一条提示：现在能做什么？",
+    "ja": "✦ ヒントをください：いま何ができる？",
+    "ko": "✦ 힌트 주세요: 지금 뭘 할 수 있지?"
   }
 }

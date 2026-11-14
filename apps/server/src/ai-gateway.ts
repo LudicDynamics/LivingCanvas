@@ -95,6 +95,14 @@ const accountToken = async (force: boolean, guestOk: boolean): Promise<string | 
 export async function accountAccessToken(force = false): Promise<string | null> {
   return (await (globalThis as { __airpAccountToken?: TokenHook }).__airpAccountToken?.({ force })) ?? null;
 }
+/**
+ * The trial guest's own token (never the account's), or null — for a guest's Voice Live ticket (routes/live.ts,
+ *: guests get 10 call minutes a month). Null unless nobody is signed in, the trial is on and the
+ * open world is a trial world (sync/guest-session.ts guestAccessToken).
+ */
+export async function guestCallToken(force = false): Promise<string | null> {
+  try { return (await (globalThis as { __airpGuestToken?: TokenHook }).__airpGuestToken?.({ force })) ?? null; } catch { return null; }
+}
 /** What a guest token may sign: chat and speech (the Worldlines platform services/ai admits guests on /audio/speech). */
 const isGuestCall = (url: string) => { try { return /\/(?:chat\/completions|audio\/speech)$/.test(new URL(url).pathname); } catch { return false; } };
 /**

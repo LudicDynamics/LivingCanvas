@@ -387,3 +387,29 @@ test('agent_activity: command origin fails the agent open activities on terminal
   const phases = terminal.map((frame) => frame.phase);
   assert.deepEqual(phases.sort(), ['completed', 'failed']);
 });
+
+test('fan-out: a socket excluded as a side channel (/ws/voice-live, /ws/stt) gets no engine frames', () => {
+  const sent = { canvas: [], voice: [], stt: [] };
+  const sock = (name) => ({ readyState: 1, send: (p) => sent[name].push(JSON.parse(p)) });
+  const canvas = sock('canvas');
+  const voice = sock('voice');
+  const stt = sock('stt');
+  const bridge = new EventBridge();
+  bridge.setWss({ clients: new Set([canvas, voice, stt]) });
+  bridge.excludeFromFanOut(voice);
+  bridge.excludeFromFanOut(stt);
+  bridge.broadcast({ type: 'character_delta', source: 'character', characterId: 'a', delta: 'hi', savePath: '/w' });
+  bridge.broadcast({ type: 'writer_idle', source: 'writer', savePath: '/w' });
+  assert.deepEqual(sent.canvas.map((f) => f.type), ['character_delta', 'writer_idle']);
+  assert.deepEqual(sent.voice, []);
+  assert.deepEqual(sent.stt, []);
+});
+
+test('index.ts keeps the voice-live and stt sockets out of the engine fan-out', async () => {
+  const src = await fs.readFile(new URL('../src/index.ts', import.meta.url), 'utf8');
+  const stt = src.indexOf('req.url?.startsWith(STT_STREAM_PATH)');
+  const voice = src.indexOf('req.url?.startsWith(VOICE_LIVE_STREAM_PATH)');
+  assert.ok(stt > 0 && voice > 0);
+  assert.match(src.slice(stt, stt + 200), /eventBridge\.excludeFromFanOut\(ws\)/);
+  assert.match(src.slice(voice, voice + 200), /eventBridge\.excludeFromFanOut\(ws\)/);
+});

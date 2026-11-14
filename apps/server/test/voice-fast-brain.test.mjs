@@ -12,7 +12,7 @@ import { createJiti } from '../../../vendor/pi-rp/node_modules/jiti/lib/jiti.mjs
 
 const jiti = createJiti(import.meta.url, { moduleCache: false });
 const {
-  createFastBrain, voiceBrainModeFromEnv, voiceModelEndpoint, readCharacterSoul, voiceSystemPrompt, sessionBrief,
+  createFastBrain, voiceTurnId, voiceBrainModeFromEnv, voiceModelEndpoint, readCharacterSoul, voiceSystemPrompt, sessionBrief,
   recordCallExchange, worldLanguage,
 } = await jiti.import('../src/engine/voice-fast-brain.ts');
 const { createBrainRelay } = await jiti.import('../src/engine/voice-live-brain.ts');
@@ -190,6 +190,7 @@ test("the model connection is the character's: own key from models.json, else th
   const viaGateway = voiceModelEndpoint(repo, world, { env: { AIRP_AI_BASE: 'https://ai.example/v1', AIRP_AI_KEY: 'pat' } });
   assert.equal(viaGateway.via, 'gateway');
   assert.equal(viaGateway.baseUrl, 'https://ai.example/v1');
+  assert.equal(viaGateway.model, 'narration', 'on the service a DeepSeek character narrates with `narration` (niko 2026-11-14)');
   assert.equal(voiceModelEndpoint(repo, world, { env: { AIRP_AI_ACCOUNT: '0' } }), null, 'no key, not signed in: none');
   const override = voiceModelEndpoint(repo, world, { env: { DEEPSEEK_API_KEY: 'sk', AIRP_VOICE_BRAIN_MODEL: 'deepseek-flash', AIRP_AI_ACCOUNT: '0' } });
   assert.equal(override.model, 'deepseek-flash');
@@ -314,5 +315,54 @@ test('relay, agent: speech-clean deltas, and a busy agent fails just that turn (
   tap.take(brainFrame({ type: 'character_prompt', characterId: 'chizuru', message: '喂' }));
   engine.emit('message', engineFrame({ type: 'error', characterId: 'chizuru', savePath: SAVE, message: 'Timeout waiting for response to get_state. Stderr: long dump' }), false);
   assert.equal(up.at(-1).message, 'Timeout waiting for response to get_state.');
+  tap.close();
+});
+
+test('turn ids: the fast brain and the agent relay stamp every frame of a line with the same voice:<n>', async () => {
+  assert.equal(voiceTurnId(3), 'voice:3');
+  // Fast: line 1 is cut off by line 2; line 3 is empty. Each frame up names its own line.
+  const provider = sseProvider(['先说一句，', '还没说完。'], { holdAfter: 1 });
+  const fast = brain(provider);
+  fast.b.prompt('一');
+  await until(() => fast.up.length === 1);
+  provider.release();
+  fast.b.prompt('二');
+  await until(() => fast.up.some((f) => f.type === 'character_idle'));
+  fast.b.prompt('   ');
+  assert.equal(fast.up[0].turnId, 'voice:1');
+  const second = fast.up.slice(1);
+  assert.ok(second.length >= 2 && second.slice(0, -1).every((f) => f.turnId === 'voice:2'), JSON.stringify(second));
+  assert.deepEqual(fast.up.at(-1), { type: 'character_idle', characterId: 'chizuru', savePath: SAVE, turnId: 'voice:3' });
+  assert.ok(fast.fanned.every((f) => f.turnId === undefined), 'the canvas fan-out is unchanged');
+  const failing = brain(sseProvider([], { status: 429 }));
+  failing.b.prompt('喂');
+  await until(() => failing.up.length === 1);
+  assert.equal(failing.up[0].type, 'error');
+  assert.equal(failing.up[0].turnId, 'voice:1');
+
+  // Agent (AIRP_VOICE_BRAIN=agent): the same numbering, for the agent's frames and the relay's own.
+  const { Socket, created } = sockets();
+  const up = [];
+  const tap = createBrainRelay('chizuru', SAVE, 'ws://127.0.0.1:3001/ws?v=1', (t) => up.push(JSON.parse(t).frame), Socket, () => true, { agentTurnTimeoutMs: 30 });
+  tap.take(brainFrame({ type: 'character_start', characterId: 'chizuru' }));
+  created[0].open();
+  const engine = created[0];
+  engine.emit('message', engineFrame({ type: 'agent_progress', characterId: 'chizuru', savePath: SAVE, busy: true, stage: 'boot' }), false);
+  assert.equal(up.at(-1).turnId, undefined, 'nothing to name before the first line');
+  tap.take(brainFrame({ type: 'character_prompt', characterId: 'chizuru', message: '你好' }));
+  engine.emit('message', engineFrame({ type: 'tool_start', characterId: 'chizuru', savePath: SAVE, toolCallId: 't1', toolName: 'look' }), false);
+  engine.emit('message', engineFrame({ type: 'character_delta', characterId: 'chizuru', savePath: SAVE, delta: '欢迎。' }), false);
+  engine.emit('message', engineFrame({ type: 'character_message', characterId: 'chizuru', savePath: SAVE, text: '欢迎（鞠躬）' }), false);
+  engine.emit('message', engineFrame({ type: 'character_idle', characterId: 'chizuru', savePath: SAVE }), false);
+  const line1 = up.slice(1);
+  assert.deepEqual(line1.map((f) => f.type), ['tool_start', 'character_delta', 'character_message', 'character_idle']);
+  assert.ok(line1.every((f) => f.turnId === 'voice:1'), JSON.stringify(line1));
+  up.length = 0;
+  tap.take(brainFrame({ type: 'character_prompt', characterId: 'chizuru', message: '还在吗？' }));
+  await tick(60);
+  assert.deepEqual(up.map((f) => [f.type, f.turnId]), [['error', 'voice:2']], 'the watchdog names the line it failed');
+  tap.take(brainFrame({ type: 'character_prompt', characterId: 'chizuru', message: '喂' }));
+  engine.emit('close');
+  assert.deepEqual([up.at(-1).type, up.at(-1).turnId], ['error', 'voice:3'], 'a lost engine fails the line in flight');
   tap.close();
 });

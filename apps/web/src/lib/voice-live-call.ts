@@ -74,11 +74,21 @@ export type VoiceLiveFailure =
   | 'mic_denied'
   | 'mic_unsupported'
   | 'minutes_exhausted'
+  /** Traveler / Voyager past the included minutes with an empty wallet (402 insufficient_credits, 4003): top up. */
+  | 'credits_exhausted'
+  /** A guest's free minutes are used up (429 guest_voice_exhausted, 4004): sign in / subscribe. */
+  | 'guest_exhausted'
   | 'time_limit'
   | 'plan_required'
   | 'call_in_progress'
   | 'line_busy'
   | 'signed_out'
+  /** Voice Live is switched off for this product in the platform admin (403 voice_live_disabled). */
+  | 'voice_disabled'
+  /** The guest trial cannot be checked right now (503 guest_trial_unavailable): sign in, or try later. */
+  | 'guest_unavailable'
+  /** The minutes / credits cannot be checked right now (503 billing_unavailable): try again in a moment. */
+  | 'billing_unavailable'
   /** The save this call was started for is no longer the open one. */
   | 'world_changed';
 
@@ -86,8 +96,10 @@ export type VoiceLiveFailure =
 export interface VoiceLiveFailureDetail {
   /** Where to buy more minutes / a plan that includes calls (https only). */
   billingUrl?: string;
-  /** When this month's minutes come back (ISO). */
+  /** When the minutes come back (ISO): tomorrow's for a daily cap, next month's for a monthly one. */
   resetsAt?: string;
+  /** Which cap ran out (429 quota_exceeded `quota.limit`): voice_daily_seconds → day, voice_monthly_seconds → month. */
+  window?: 'day' | 'month';
 }
 
 /** A ticket refusal's `code` → the failure the player reads. */
@@ -96,6 +108,11 @@ export function ticketFailure(code: string, status?: number): VoiceLiveFailure {
     case 'quota_exceeded':
     case 'voice_minutes_exhausted':
       return 'minutes_exhausted';
+    case 'insufficient_credits':
+    case 'voice_credits_exhausted':
+      return 'credits_exhausted';
+    case 'guest_voice_exhausted':
+      return 'guest_exhausted';
     case 'plan_required':
     case 'wallet_not_supported':
       return 'plan_required';
@@ -104,7 +121,15 @@ export function ticketFailure(code: string, status?: number): VoiceLiveFailure {
     case 'voice_busy':
       return 'line_busy';
     case 'signed_out':
+    // a guest where the trial does not reach (not a trial world): an account is the way in
+    case 'guest_not_allowed':
       return 'signed_out';
+    case 'voice_live_disabled':
+      return 'voice_disabled';
+    case 'guest_trial_unavailable':
+      return 'guest_unavailable';
+    case 'billing_unavailable':
+      return 'billing_unavailable';
     case 'ticket_unreachable':
     case 'account_unreachable':
       return 'network';
@@ -119,13 +144,16 @@ export function ticketFailure(code: string, status?: number): VoiceLiveFailure {
 
 /**
  * A close of the call socket → the failure, or null for an ordinary hangup.
- * ai.worldlines.gg closes with 4001 (call time limit), 4002 (minutes ran out),
- * or 4000 + HTTP status with the error code as the reason (4429 quota_exceeded /
+ * ai.worldlines.gg closes with 4001 (call time limit), 4002 (the day's or the month's
+ * minutes ran out), 4003 (past the included minutes, the wallet ran out — Traveler or Voyager), 4004 (a
+ * guest's free minutes ran out), or 4000 + HTTP status with the error code as the reason (4429 quota_exceeded /
  * concurrency_limit, 4403 plan_required, 4503 voice_busy, …).
  */
 export function closeFailure(code: number, reason: string, opened: boolean): VoiceLiveFailure | null {
   if (code === 4001) return 'time_limit';
   if (code === 4002) return 'minutes_exhausted';
+  if (code === 4003) return 'credits_exhausted';
+  if (code === 4004) return 'guest_exhausted';
   // The reason is the code; an expired ticket (4401 invalid_ticket) is a retry, not a sign-out.
   if (code >= 4400 && code < 4600) return ticketFailure(reason);
   if (code === 1006 && opened) return 'network';
@@ -160,7 +188,7 @@ export interface VoiceLiveHandlers {
    * show a short notice, keep listening. Never hang up for this.
    */
   onNotice?(kind: 'turn_failed'): void;
-  /** The ticket's allowance: seconds left this month, null when unlimited. */
+  /** The ticket's allowance: seconds left (today's or this month's, whichever is fewer), null when unlimited. */
   onAllowance?(remainingSeconds: number | null): void;
   /** The socket closed without an error of its own. */
   onClosed(): void;
@@ -210,7 +238,7 @@ export function voiceLiveUrl(location: { protocol: string; host: string }, chara
 export type CallTicket =
   | { mode: 'proxy' }
   | { mode: 'direct'; url: string; protocols: string[]; remainingSeconds?: number | null }
-  | { mode: 'error'; code: string; status?: number; billingUrl?: string; resetsAt?: string };
+  | { mode: 'error'; code: string; status?: number; billingUrl?: string; resetsAt?: string; window?: 'day' | 'month' };
 
 /** Only an https link is followed from the page. */
 function httpsUrl(value: unknown): string | undefined {
@@ -239,12 +267,14 @@ export async function requestCallTicket(characterId: string | undefined, savePat
     if (body?.mode === 'proxy') return { mode: 'proxy' };
     const billingUrl = httpsUrl(body?.billingUrl);
     const resetsAt = typeof body?.resetsAt === 'string' ? body.resetsAt : undefined;
+    const window = body?.window === 'day' || body?.window === 'month' ? body.window : undefined;
     return {
       mode: 'error',
       code: typeof body?.code === 'string' ? body.code : `http_${response.status}`,
       status: response.status,
       ...(billingUrl ? { billingUrl } : {}),
       ...(resetsAt ? { resetsAt } : {}),
+      ...(window ? { window } : {}),
     };
   } catch {
     return { mode: 'error', code: 'ticket_unreachable' };
@@ -479,6 +509,7 @@ export async function startVoiceLiveCall(
     fail(reason, {
       ...(way.billingUrl ? { billingUrl: way.billingUrl } : {}),
       ...(way.resetsAt ? { resetsAt: way.resetsAt } : {}),
+      ...(way.window ? { window: way.window } : {}),
     });
     throw new Error(reason);
   }

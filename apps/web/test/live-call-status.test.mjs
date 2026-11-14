@@ -66,7 +66,7 @@ test('the one-turn notice is shown as a status, not an alert', () => {
 });
 
 test('minutes left, and a warning under two minutes; nothing when unlimited', () => {
-  assert.match(render({ phase: 'live', endsAt: NOW + 10 * 60_000 }), /10 min left this month/);
+  assert.match(render({ phase: 'live', endsAt: NOW + 10 * 60_000 }), /10 call min left/);
   const low = render({ phase: 'live', endsAt: NOW + 90_000 });
   assert.match(low, /live-call-status__minutes--low[^>]*>Less than 2 minutes left/);
   assert.doesNotMatch(render({ phase: 'live', endsAt: null }), /min left/);
@@ -78,4 +78,18 @@ test('a refusal with a billing link offers it; without one, nothing renders', ()
   assert.match(html, /rel="noopener noreferrer"/);
   assert.equal(render({ phase: 'error' }), '');
   assert.equal(render({ phase: 'idle' }), '');
+});
+
+test('the way on, by why the call stopped: sign in, top up, more minutes', () => {
+  const guest = render({ phase: 'error', failure: 'guest_exhausted' });
+  assert.match(guest, /<button[^>]*data-call-action="sign-in"[^>]*>Sign in</);
+  assert.match(render({ phase: 'error', failure: 'signed_out' }), /data-call-action="sign-in"/);
+  assert.match(render({ phase: 'error', failure: 'guest_unavailable' }), /data-call-action="sign-in"/);
+  assert.equal(render({ phase: 'error', failure: 'voice_disabled' }), '');
+  assert.equal(render({ phase: 'error', failure: 'billing_unavailable' }), '');
+  assert.match(render({ phase: 'error', failure: 'credits_exhausted', billingUrl: 'https://worldlines.gg/billing' }), /<a[^>]*data-call-action="top-up"[^>]*href="https:\/\/worldlines\.gg\/billing"[^>]*>Top up credits</);
+  // cut off mid-call (4002 / 4003): no link from the service, the account panel instead
+  assert.match(render({ phase: 'error', failure: 'credits_exhausted' }), /<button[^>]*data-call-action="top-up"[^>]*>Top up credits</);
+  assert.match(render({ phase: 'error', failure: 'minutes_exhausted' }), /<button[^>]*data-call-action="more-minutes"[^>]*>Get more minutes</);
+  assert.equal(render({ phase: 'error', failure: 'network' }), '');
 });

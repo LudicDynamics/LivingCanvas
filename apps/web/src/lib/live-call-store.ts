@@ -68,10 +68,15 @@ export interface LiveCallState {
   heard?: string;
   /** A short in-call notice (one turn failed, the call goes on). Clears itself. */
   notice?: string;
-  /** Epoch ms at which this month's minutes run out; null = unlimited; absent = unknown. */
+  /** Epoch ms at which the call minutes left (today's or this month's, whichever is fewer) run out; null = unlimited; absent = unknown. */
   endsAt?: number | null;
   /** Where to get more minutes / a plan with calls, kept from the refusal. */
   billingUrl?: string;
+  /**
+   * Why the call ended or was refused (phase 'error'), so the status line can offer the way on: sign in
+   * (guest_exhausted / signed_out), top up (credits_exhausted), more minutes (minutes_exhausted / plan_required).
+   */
+  failure?: VoiceLiveFailure;
 }
 
 export type CallBotState = 'listening' | 'thinking' | 'speaking';
@@ -336,14 +341,26 @@ function voiceFailureText(code: VoiceLiveFailure, detail: VoiceLiveFailureDetail
   // this file as canvas frame names, and these are failure reasons.
   const date = resetDate(detail.resetsAt);
   const copy: Partial<Record<VoiceLiveFailure, () => string>> = {
-    minutes_exhausted: () => (date
-      ? t('This month’s call minutes are used up. They come back on {date}.', { date })
-      : t('This month’s call minutes are used up.')),
+    // 429 quota_exceeded says which cap (quota.limit); a 4002 mid-call close does not.
+    minutes_exhausted: () => (detail.window === 'day'
+      ? (date
+        ? t('Today’s call minutes are used up. They come back on {date}.', { date })
+        : t('Today’s call minutes are used up. They come back tomorrow.'))
+      : detail.window === 'month'
+        ? (date
+          ? t('This month’s call minutes are used up. They come back on {date}.', { date })
+          : t('This month’s call minutes are used up.'))
+        : t('Your call minutes for today or this month are used up.')),
+    credits_exhausted: () => t('Today’s included call minutes are used up and your credits have run out. Top up to keep calling.'),
+    guest_exhausted: () => t('This month’s free guest call minutes are used up. Sign in or subscribe to keep calling.'),
     time_limit: () => t('The call reached its time limit. Call again to keep talking.'),
     plan_required: () => t('Your plan does not include voice calls.'),
     call_in_progress: () => t('You are already on a call in another tab or device. Hang up there first.'),
     line_busy: () => t('Every voice line is busy right now. Try again in a minute.'),
     signed_out: () => t('Sign in to make a voice call.'),
+    voice_disabled: () => t('Voice calls are switched off for now. Try again later.'),
+    guest_unavailable: () => t('Guest calls cannot be checked right now. Sign in to call, or try again later.'),
+    billing_unavailable: () => t('Your call minutes cannot be checked right now. Try again in a moment.'),
     network: () => t('The connection to the call dropped. Check your network and try again.'),
   };
   return copy[code]?.() ?? null;
@@ -392,7 +409,8 @@ function isSameState(a: LiveCallState, b: LiveCallState): boolean {
     a.heard === b.heard &&
     a.notice === b.notice &&
     a.endsAt === b.endsAt &&
-    a.billingUrl === b.billingUrl
+    a.billingUrl === b.billingUrl &&
+    a.failure === b.failure
   );
 }
 
@@ -566,6 +584,7 @@ export function createLiveCallStore(deps: LiveCallDeps = {}): LiveCallStore {
   function fail(error: unknown): void {
     const billingUrl = error instanceof LiveClientError ? error.detail.billingUrl : undefined;
     commitState({
+      failure: error instanceof LiveClientError ? error.code : undefined,
       phase: 'error',
       error: errorText(error, activeLocale, activeUiLocale),
       bot: undefined,
@@ -749,6 +768,7 @@ export function createLiveCallStore(deps: LiveCallDeps = {}): LiveCallStore {
       notice: undefined,
       endsAt: undefined,
       billingUrl: undefined,
+      failure: undefined,
     });
 
     // voice-live is a different transport, not a different call: it fills the
@@ -1007,7 +1027,7 @@ export function createLiveCallStore(deps: LiveCallDeps = {}): LiveCallStore {
     activeCallSavePath = null;
     clearBooks();
     disarmClock();
-    if (wasActive || committed.phase === 'error') commitState({ ...IDLE, error: undefined, bot: undefined, heard: undefined, notice: undefined, endsAt: undefined, billingUrl: undefined });
+    if (wasActive || committed.phase === 'error') commitState({ ...IDLE, error: undefined, bot: undefined, heard: undefined, notice: undefined, endsAt: undefined, billingUrl: undefined, failure: undefined });
   }
   function clearAll(_reason: 'world-unavailable' | 'save-changed'): void {
     generation += 1;

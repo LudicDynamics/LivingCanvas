@@ -70,6 +70,27 @@ test('her answers come back up wrapped; other characters, the writer and canvas 
   ]);
 });
 
+test('the server’s fast brain: voice_brain frames go up as they are; its fan-out copy (via voice) is never said twice', () => {
+  const bridge = fakeBridge();
+  const up = [];
+  createBrainRelay('vera', SAVE_A, (m) => up.push(m), bridge);
+  const said = { type: 'character_delta', characterId: 'vera', savePath: SAVE_A, delta: '晚上好。', turnId: 'voice:1' };
+  bridge.publish({ type: 'character_delta', characterId: 'vera', savePath: SAVE_A, delta: '晚上好。（点头）', via: 'voice' });
+  bridge.publish({ type: 'voice_brain', characterId: 'vera', savePath: SAVE_A, frame: said });
+  bridge.publish({ type: 'voice_brain', characterId: 'vera', savePath: SAVE_A, frame: { type: 'character_idle', characterId: 'vera', savePath: SAVE_A, turnId: 'voice:1' } });
+  // Not this call's: another character, another save, a frame type the call does not read.
+  bridge.publish({ type: 'voice_brain', characterId: 'old-mo', savePath: SAVE_A, frame: { ...said, characterId: 'old-mo' } });
+  bridge.publish({ type: 'voice_brain', characterId: 'vera', savePath: SAVE_A, frame: { ...said, savePath: '/saves/b' } });
+  bridge.publish({ type: 'voice_brain', characterId: 'vera', savePath: SAVE_A, frame: { type: 'writer_delta', characterId: 'vera', savePath: SAVE_A } });
+  // The agent answering (AIRP_VOICE_BRAIN=agent): her fan-out frames are relayed as before.
+  bridge.publish({ type: 'character_delta', characterId: 'vera', savePath: SAVE_A, delta: 'agent line' });
+  assert.deepEqual(up, [
+    { type: 'brain', frame: said },
+    { type: 'brain', frame: { type: 'character_idle', characterId: 'vera', savePath: SAVE_A, turnId: 'voice:1' } },
+    { type: 'brain', frame: { type: 'character_delta', characterId: 'vera', savePath: SAVE_A, delta: 'agent line' } },
+  ]);
+});
+
 test('no canvas socket: the turn fails at once instead of waiting out the timeout', () => {
   const up = [];
   const relay = createBrainRelay('vera', SAVE_A, (m) => up.push(m), fakeBridge({ connected: false }));

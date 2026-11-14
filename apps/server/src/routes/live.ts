@@ -18,6 +18,7 @@ import {
 import { resolveVoiceLiveCast } from '../engine/voice-live-cast.js';
 import { gatewayAccessToken, requestVoiceTicket, voiceTicketsUrl } from '../engine/voice-live-ticket.js';
 import { gatewayWorld } from '../gateway-world.js';
+import { guestCallToken } from '../ai-gateway.js';
 import { accountAccessToken, RemoteError } from '../sync/remote-client.js';
 import {
   composeVoiceCallConfig,
@@ -155,13 +156,18 @@ export function createLiveRouter(
         return res.status(signedOut ? 401 : 502).json({ mode: 'error', code: signedOut ? 'signed_out' : 'account_unreachable', message: error instanceof Error ? error.message : 'Account check failed.' });
       }
     }
+    // Nobody signed in: a guest of the trial calls too
+    // The guest-session hook answers
+    // null unless the trial is on and the open world is a trial world — then it is still "sign in".
+    const guestToken = accessToken ? null : await guestCallToken();
     if (!isCurrent()) return res.status(409).json({ mode: 'error', code: 'world_changed', message: 'The active world changed before the voice call could start.' });
-    if (!accessToken) return res.status(401).json({ mode: 'error', code: 'signed_out', message: 'Sign in with your account to make a voice call.' });
+    if (!accessToken && !guestToken) return res.status(401).json({ mode: 'error', code: 'signed_out', message: 'Sign in with your account to make a voice call.' });
     // A ticketed call is spoken by the AI service's voice-live (Fish + DashScope): play chooses the
     // voice with this account's token, as for the dialogue's TTS (voice-live-cast.ts castCallVoice).
+    // A guest's call is cast without play (its cache, then the built-in table), as a guest's TTS is (routes/tts.ts).
     const cast = await resolveVoiceLiveCast(storeAtStart, characterId, { fish: true, token: accessToken });
     if (!isCurrent()) return res.status(409).json({ mode: 'error', code: 'world_changed', message: 'The active world changed before the voice call could start.' });
-    const answer = await requestVoiceTicket({ ticketsUrl, accessToken, cast, world: gatewayWorld() });
+    const answer = await requestVoiceTicket({ ticketsUrl, accessToken: (accessToken ?? guestToken) as string, cast, world: gatewayWorld() });
     if (!isCurrent()) return res.status(409).json({ mode: 'error', code: 'world_changed', message: 'The active world changed before the voice call could start.' });
     if (answer.mode === 'error') return res.status(answer.status).json(answer);
     return res.json(answer);

@@ -105,6 +105,29 @@ test('catalog: the same blob asked for twice at once is downloaded once', async 
   }
 });
 
+test('catalog: callers sharing one download get their own bytes, so transferring one (a cover answer) leaves the other intact', async () => {
+  const body = 'cover-bytes';
+  const f = { path: 'cover.webp', size: body.length, sha256: sha(body), url: 'https://blob.example/cover' };
+  const store = new Map();
+  globalThis.caches = { open: async () => ({ match: async (k) => store.get(k)?.clone(), put: async (k, v) => { store.set(k, v); }, keys: async () => [] }) };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { await new Promise((r) => setTimeout(r, 20)); return new Response(body, { status: 200 }); };
+  try {
+    const cat = m.createCatalog({ kind: 'host', base: 'https://host.example/catalog' });
+    // Two cards with the same cover, or a cover answer while the world that holds it is being opened.
+    const [a, b] = await Promise.all([cat.getBlob(f), cat.getBlob(f)]);
+    assert.notEqual(a.buffer, b.buffer);
+    // What worker.ts does with a response body: post it with its buffer in the transfer list.
+    structuredClone({ body: a }, { transfer: [a.buffer] });
+    assert.equal(a.byteLength, 0, 'the first answer was handed over');
+    assert.equal(new TextDecoder().decode(b), body, 'the other caller still has its bytes');
+    assert.doesNotThrow(() => structuredClone({ body: b }, { transfer: [b.buffer] }), 'no DataCloneError for the second answer');
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.caches;
+  }
+});
+
 test('an open reports its download (cached blobs done at once) and then `prepare`, for the page\'s loading bar; a prefetch reports nothing', async () => {
   const files = [file('world.json', '{"id":"p"}'), file('assets/a.webp', 'AAAAAAAA'), file('assets/b.webm', 'BB')];
   const cat = fakeCatalog([{ entry: entry('p'), files }, { entry: entry('q'), files: [file('world.json', '{"id":"q"}')] }]);

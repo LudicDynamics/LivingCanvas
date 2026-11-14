@@ -68,8 +68,12 @@ export const TRIAL_MESSAGE = 'The guest trial is over for now (trial_used; billi
 export const GUEST_MEDIA_MESSAGE = 'Pictures and transcription need a Worldlines account (guest trial: story and voice only).';
 /** A guest's voice allowance is used up (429 guest_tts_exhausted): "quota exceeded" so it is never retried as transient. */
 export const GUEST_VOICE_MESSAGE = 'The guest voice allowance is used up (guest_tts_exhausted; quota exceeded). Sign in to keep hearing the story.';
-/** What a guest token may sign: the story (chat) and the characters' voices (speech). */
-export const isGuestPath = (pathname: string) => /\/(?:chat\/completions|audio\/speech)$/.test(pathname);
+/**
+ * What a guest token may sign: the story (chat), the characters' voices (speech) and a Voice Live call ticket
+ *.
+ */
+const isTicketPath = (pathname: string) => /\/voice\/live\/ticket$/.test(pathname);
+export const isGuestPath = (pathname: string) => /\/(?:chat\/completions|audio\/speech|voice\/live\/ticket)$/.test(pathname);
 const GUEST_STOPS = new Set(['insufficient_credits', 'guest_world_only', 'guest_not_allowed', 'guest_trial_unavailable']);
 /** Is this gateway answer to a guest call the end of the trial (→ sign in), not a transient failure? */
 export async function isTrialStop(res: Response): Promise<boolean> {
@@ -165,6 +169,10 @@ export function createGatewayFetch(direct: typeof fetch, opts: GatewayOptions): 
       if (token) res = await send(token);
       if (!token || res.status === 401) { onAuthRequired(); return json(401, SIGN_IN_MESSAGE, 'auth_required', 'authentication_error'); }
     }
+    // A Voice Live call ticket is not a model call: pi never retries it, and the page reads the service's own
+    // refusal (code, reason, quota, resets_at, billing_url — guest_voice_exhausted, guest_not_allowed,
+    // guest_trial_unavailable, voice_live_disabled, insufficient_credits …) to word the call card. No rewrite, no popup.
+    if (isTicketPath(new URL(href).pathname)) return res;
     if (guest && res.status === 429) {
       const p = await res.clone().json().catch(() => null) as { error?: { code?: unknown } } | null;
       if (p?.error?.code === 'guest_tts_exhausted') {
@@ -178,12 +186,18 @@ export function createGatewayFetch(direct: typeof fetch, opts: GatewayOptions): 
       return json(402, TRIAL_MESSAGE, 'insufficient_credits', 'insufficient_quota', { reason: 'trial_used' });
     }
     if (res.status === 429) {
-      const payload = await res.clone().json().catch(() => null) as { error?: { code?: string; kind?: unknown; billing_url?: unknown } } | null;
+      const payload = await res.clone().json().catch(() => null) as { error?: { code?: string; kind?: unknown; billing_url?: unknown; resets_at?: unknown; quota?: unknown } } | null;
       if (payload?.error?.code === 'quota_exceeded') {
         await res.body?.cancel().catch(() => {});
-        // kind (which allowance) and billing_url ride along for the speech / transcription / image callers.
-        const { kind, billing_url } = payload.error;
-        return json(429, QUOTA_MESSAGE, 'quota_exceeded', 'insufficient_quota', { ...(typeof kind === 'string' ? { kind } : {}), ...(typeof billing_url === 'string' ? { billing_url } : {}) });
+        // kind (which allowance) and billing_url ride along for the speech / transcription / image callers; resets_at
+        // and quota (its limit says the day's or the month's Voice Live minutes) for the call ticket.
+        const { kind, billing_url, resets_at, quota } = payload.error;
+        return json(429, QUOTA_MESSAGE, 'quota_exceeded', 'insufficient_quota', {
+          ...(typeof kind === 'string' ? { kind } : {}),
+          ...(typeof billing_url === 'string' ? { billing_url } : {}),
+          ...(typeof resets_at === 'string' ? { resets_at } : {}),
+          ...(quota && typeof quota === 'object' ? { quota } : {}),
+        });
       }
       return res; // concurrency / upstream rate limit: transient, pi retries
     }

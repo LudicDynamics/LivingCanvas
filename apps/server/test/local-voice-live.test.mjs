@@ -13,7 +13,7 @@ const { composeVoiceCallConfig, resolveVoiceProvider } = await jiti.import('../s
 const { voiceLiveSessionUrl, proxiedVoiceLiveLogsMetaOnly } = await jiti.import('../src/engine/voice-live-cast.ts');
 const {
   parseVoiceConf, VoiceConfError, voiceConfigFile, voiceLiveLogFile, voiceLiveSpawnSpec, redactConfValues,
-  localVoiceLiveInEffect, createLocalVoiceLive, effectiveVoiceLiveUrl,
+  localVoiceLiveInEffect, createLocalVoiceLive, effectiveVoiceLiveUrl, voiceLiveStartupLine,
 } = lvl;
 
 const SECRET = 'fish-key-0123456789abcdef';
@@ -245,6 +245,60 @@ test('AIRP_LOCAL_VOICE_LIVE=0 (the browser build tab): never configured, never s
   assert.equal((await sup.refresh()).state, 'off');
   assert.equal((await sup.ensure()).configured, false);
   assert.equal(spawned, 0);
+});
+
+// ---------- the startup line ----------
+
+const settled = () => new Promise((r) => setTimeout(r, 30));
+const startupLines = (logs) => logs.filter((l) => l.startsWith('voice-live: '));
+
+test('startup line: boot() logs exactly one line saying reused / spawned / failed / not configured', async () => {
+  let h = harness({ healthy: [true] });
+  h.sup.boot(); await settled();
+  assert.deepEqual(startupLines(h.calls.logs), ['voice-live: local (reused :8799)']);
+
+  h = harness({ healthy: [false, true] });
+  h.sup.boot(); await settled();
+  assert.deepEqual(startupLines(h.calls.logs), ['voice-live: local (spawned from /cfg/voice.json dir=/opt/voice-live :8799)']);
+
+  h = harness({ healthy: [false] });
+  h.children.length = 0;
+  h.sup.boot();
+  await new Promise((r) => setTimeout(r, 30));
+  h.children[0].emit('exit', 1, null);
+  await settled();
+  const failed = startupLines(h.calls.logs);
+  assert.equal(failed.length, 1);
+  assert.match(failed[0], /^voice-live: local failed on :8799 \(voice-live exited \(code 1\)/);
+
+  h = harness({ conf: null });
+  h.sup.boot(); await settled();
+  assert.deepEqual(startupLines(h.calls.logs), ['voice-live: not configured (no /cfg/voice.json)']);
+
+  h = harness({ conf: '{"dir":"rel"}' });
+  h.sup.boot(); await settled();
+  assert.equal(startupLines(h.calls.logs).length, 1);
+  assert.match(startupLines(h.calls.logs)[0], /^voice-live: local failed \(\/cfg\/voice\.json: .*absolute/);
+
+  for (const l of h.calls.logs) assert.doesNotMatch(l, new RegExp(SECRET));
+});
+
+test('startup line: remote and disabled name the cause, a URL shows its host only (no token)', () => {
+  assert.equal(voiceLiveStartupLine({ VOICE_LIVE_URL: 'https://user:tok-secret@voice.example.com:8443/v1/voice/live?token=tok-secret' }),
+    'voice-live: remote VOICE_LIVE_URL=voice.example.com:8443');
+  assert.equal(voiceLiveStartupLine({ VOICE_LIVE_TICKETS_URL: 'https://ai.worldlines.gg/v1/voice/tickets?k=tok-secret' }),
+    'voice-live: remote VOICE_LIVE_TICKETS_URL=ai.worldlines.gg');
+  assert.equal(voiceLiveStartupLine({ VOICE_LIVE_URL: 'not a url tok-secret' }), 'voice-live: remote VOICE_LIVE_URL=(not a URL)');
+  assert.equal(voiceLiveStartupLine({ AIRP_LOCAL_VOICE_LIVE: '0' }), 'voice-live: disabled (AIRP_LOCAL_VOICE_LIVE=0)');
+  assert.equal(voiceLiveStartupLine({ AIRP_VOICE_CONFIG: '/Users/n/.config/airp/voice.json' }, undefined, '/Users/n'),
+    'voice-live: not configured (no ~/.config/airp/voice.json)');
+  assert.equal(voiceLiveStartupLine({}, { configFile: '/Users/n/.config/airp/voice.json', conf: { dir: '/Users/n/w/voice-live', port: 8777 }, how: 'spawned' }, '/Users/n'),
+    'voice-live: local (spawned from ~/.config/airp/voice.json dir=~/w/voice-live :8777)');
+});
+
+test('index.ts logs the startup line when the local voice-live is not in effect', async () => {
+  const src = await readFile(new URL('../src/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /else console\.log\(`\[AIRP VoiceLive\] \$\{voiceLiveStartupLine\(\)\}`\);/);
 });
 
 // ---------- which URL, which query ----------

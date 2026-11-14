@@ -90,9 +90,9 @@ test('the companion stays on stage (only the writer sends them off); others fold
 
 // ── P2: the left rail and the canvas emphasis ────────────────────────────────
 
-test('companion mounts the option list in the message drawer; classic never does, and the cards keep their options', () => {
-  // the design notes: the parked left rail became the drawer's 「选项」 page — the same ChoiceRail, drawn flat.
-  assert.match(app, /\{streamOn && \(\s*<MessageDrawer[\s\S]{0,1600}options=\{\(\s*<ChoiceRail\s+variant="drawer"/);
+test('companion mounts the option list in the ✦ card; classic never does, and the cards keep their options', () => {
+  // the design notes made the parked left rail the drawer's 「选项」 page; the design notes moved that same ChoiceRail into ✦.
+  assert.match(app, /beside=\{streamOn \? \(\{ onSlip, closeSheet \}\) => \(\s*<NowPanel[\s\S]{0,1200}<ChoiceRail\s+variant="drawer"/);
   assert.match(app, /const streamOn = companion && !nookChar && !launcherOpen;/);
   assert.equal(app.match(/<ChoiceRail\b/g)?.length, 1);
   // The layer README carries `choice` too and arrives as `scene`, outside

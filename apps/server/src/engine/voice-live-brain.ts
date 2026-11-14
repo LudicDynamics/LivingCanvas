@@ -1,6 +1,6 @@
 import WebSocket, { type RawData } from 'ws';
 import { createSpokenStream, type SpokenStream } from '@airp/shared';
-import type { FastBrain } from './voice-fast-brain.js';
+import { voiceTurnId, type FastBrain } from './voice-fast-brain.js';
 
 /**
  * The character brain of a voice-live call, answered HERE (voice-live
@@ -31,6 +31,10 @@ import type { FastBrain } from './voice-fast-brain.js';
  *     fails on its own (a non-fatal `error` up, `character_abort` down) and
  *     whatever that turn still says afterwards is dropped, so it can never end
  *     or fail the next one.
+ *
+ * Either way every frame going up for a line carries that line's `turnId`
+ * (`voice:<n>`, n counting the call's prompts: voiceTurnId), the agent path's
+ * own error frames included.
  *
  * Either way what goes up for SPEECH is cleaned (createSpokenStream): stage
  * directions （…） (…) *…* 【…】 are never spoken. The dialogue and the
@@ -99,6 +103,10 @@ export function createBrainRelay(
 
   // Agent path: one turn's speech filter, its watchdog, and the drop-after-abort gate.
   let spoken: SpokenStream | null = null;
+  /** The call's prompts so far: the current line is `voiceTurnId(prompts)` (0 = none yet). */
+  let prompts = 0;
+  /** The agent path's frame up, stamped with the current line (none before the first prompt). */
+  const lineUp = (message: Record<string, unknown>): void => up(prompts ? { ...message, turnId: voiceTurnId(prompts) } : message);
   let watchdog: ReturnType<typeof setTimeout> | null = null;
   /** True after an abort / a watchdog failure: frames of that turn are dropped until the next prompt. */
   let discarding = false;
@@ -118,7 +126,7 @@ export function createBrainRelay(
       if (closed || !isCurrent()) return;
       discarding = true;
       spoken = null;
-      up({ type: 'error', characterId, savePath: worldRoot, message: 'the character is busy and did not answer in time' });
+      lineUp({ type: 'error', characterId, savePath: worldRoot, message: 'the character is busy and did not answer in time' });
       try { sendLocal(JSON.stringify({ type: 'character_abort', characterId, savePath: worldRoot })); } catch { /* gone */ }
     }, options.agentTurnTimeoutMs ?? AGENT_TURN_TIMEOUT_MS);
   };
@@ -130,29 +138,29 @@ export function createBrainRelay(
     if (type === 'character_delta' && typeof message.delta === 'string') {
       spoken ??= createSpokenStream({ names: options.names });
       const delta = spoken.push(message.delta);
-      if (delta) up({ ...message, delta });
+      if (delta) lineUp({ ...message, delta });
       return;
     }
     if (type === 'character_message' && typeof message.text === 'string') {
       // voice-live speaks a message only when nothing streamed: its spoken form.
       const tail = spoken?.end() ?? '';
-      if (tail) up({ type: 'character_delta', characterId, savePath: worldRoot, delta: tail });
+      if (tail) lineUp({ type: 'character_delta', characterId, savePath: worldRoot, delta: tail });
       const whole = createSpokenStream({ names: options.names });
-      up({ ...message, text: `${whole.push(message.text)}${whole.end()}` });
+      lineUp({ ...message, text: `${whole.push(message.text)}${whole.end()}` });
       spoken = null;
       return;
     }
     if (type === 'character_idle') {
       const tail = spoken?.end() ?? '';
-      if (tail) up({ type: 'character_delta', characterId, savePath: worldRoot, delta: tail });
+      if (tail) lineUp({ type: 'character_delta', characterId, savePath: worldRoot, delta: tail });
       spoken = null;
     }
     if (type === 'error') {
       spoken = null;
-      up({ ...message, message: short(message.message) });
+      lineUp({ ...message, message: short(message.message) });
       return;
     }
-    up(message);
+    lineUp(message);
   };
 
   const connect = (): WebSocket => {
@@ -191,7 +199,7 @@ export function createBrainRelay(
       if (fast) return;
       clearWatchdog();
       // A turn in flight would otherwise wait out voice-live's turn timeout.
-      up({ type: 'error', characterId, savePath: worldRoot, message: 'the character engine closed the connection' });
+      lineUp({ type: 'error', characterId, savePath: worldRoot, message: 'the character engine closed the connection' });
     });
     socket.on('error', (err: Error) => {
       console.warn(`[AIRP VoiceLive] Character loopback failed (${err.name}).`);
@@ -220,6 +228,7 @@ export function createBrainRelay(
         if (f.type === 'character_abort') { fast.abort(); return true; }
         if (f.type === 'character_start') fast.start(typeof f.recentContext === 'string' ? f.recentContext : undefined);
       } else if (frame.type === 'character_prompt') {
+        prompts += 1;
         discarding = false;
         spoken = null;
         armWatchdog();

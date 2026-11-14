@@ -93,6 +93,8 @@ import { buildInteractiveFields as buildChoiceFields, visibleChoiceOptions as vi
 import { hintSlips, linesFor, markUsed, mergeSlips, optionDoneOf, optionUsedOf, readUsed, routeOptions, SAY_LINE_EVENT, type RouteCard, type SayLineRequest, type WriterSlip } from './lib/option-routing.js';
 import { resetHint, useHint } from './lib/hint-store.js';
 import { WriterTrayFab } from './components/chrome/WriterTrayFab.js';
+import { NowPanel } from './components/chrome/NowPanel.js';
+import { askWriterState, nowPicks, type NowPick } from './lib/now-model.js';
 import { MessageDrawer } from './components/chrome/MessageDrawer.js';
 import { canvasChalks, chalkIsOpen, messageStream, orderChalks, readChalkKeep, useMessageStream, useRetiringChalks, useStreamHistory, type ChalkLike } from './lib/message-stream.js';
 import { streamItemsOfEvent, type StreamEventLike } from '@airp/shared/stream-history';
@@ -1923,7 +1925,7 @@ export function App() {
     setFirstRunGate(null);
     setLauncherOpen(true);
   };
-  const submitWriterText = useCallback((rawText: string, layerOverride?: string, prepared = false): boolean => {
+  const submitWriterText = useCallback((rawText: string, layerOverride?: string, prepared = false, shown?: string): boolean => {
     if (writerLocked || writerPendingRef.current) return false;
     const text = rawText.trim();
     if (!text) {
@@ -1942,8 +1944,9 @@ export function App() {
       return false;
     }
     // What the player asked the writer for, in the message drawer.
-    messageStream.record({ id: `you:${Date.now()}:${text.slice(0, 16)}`, kind: 'you', who: 'writer', text: rawText.trim(), layer: layerOverride ?? layer });
-    if (writerHistory.current.at(-1) !== text) writerHistory.current.push(text);
+    // `shown`: a request the page wrote for the player (the ✦ hint, the design notes) reads as what they asked, not as its prompt.
+    messageStream.record({ id: `you:${Date.now()}:${text.slice(0, 16)}`, kind: 'you', who: 'writer', text: shown ?? rawText.trim(), layer: layerOverride ?? layer });
+    if (!shown && writerHistory.current.at(-1) !== text) writerHistory.current.push(text);
     if (writerHistory.current.length > 50) writerHistory.current.shift();
     writerHistoryCursor.current = writerHistory.current.length;
     setWriterDraft('');
@@ -2706,7 +2709,8 @@ export function App() {
       .filter((reply) => reply.to === 'writer')
       .map((reply) => ({ key: `reply:${reply.text}`, label: reply.text, glyph: '✎', text: reply.text }))
     : [];
-  const writerSlips = nookChar ? [] : mergeSlips([...hintSlips(hint, routeCards, routeOptionsOf, layer, usedLines, optionIsDone), ...openingWriterSlips], routed.slips);
+  const hintedSlips = nookChar ? [] : hintSlips(hint, routeCards, routeOptionsOf, layer, usedLines, optionIsDone);
+  const writerSlips = nookChar ? [] : mergeSlips([...hintedSlips, ...openingWriterSlips], routed.slips);
   // The writer's margin note (D9): a hint with nobody here to say it; it stays for the place it was said in.
   const [noteLayer, setNoteLayer] = useState<{ id: string; layer: string } | null>(null);
   useEffect(() => { if (hint?.by === 'writer') setNoteLayer({ id: hint.id, layer }); }, [hint?.id, hint?.beat]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2874,8 +2878,13 @@ export function App() {
   }, [profileOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // A guide / tutorial step whose target lives in the drawer pulls it up first.
   const [drawerTab, setDrawerTab] = useState<{ tab: DrawerTab; n: number } | null>(null);
+  // ✦ 「现在能做什么」: the layer's whole list lives there now, not in a drawer page.
+  const [nowOpen, setNowOpen] = useState(false);
+  const [nowSeen, setNowSeen] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => onDrawerRequest(({ tab }) => {
     if (!streamOn) return;
+    // A guide / tutorial step pointing at 「选项」 opens ✦, where the list is.
+    if (tab === 'options') { setNowOpen(true); return; }
     setProfileOpen(false);
     setStreamSolo(true);
     setDrawerTab((current) => ({ tab, n: (current?.n ?? 0) + 1 }));
@@ -2886,6 +2895,7 @@ export function App() {
   /** The writer sheet opens / closes; the message drawer rises and falls with it. */
   const onWriterOpenChange = (next: boolean): void => {
     if (next) {
+      setNowOpen(false);
       writerSuspendedForBagRef.current = false;
       setBagOpen(false);
     }
@@ -2973,7 +2983,22 @@ export function App() {
     const chalk = pageChalks.find((c) => c.path === path);
     return chalk ? chalkAsks(chalk) && !chalkOpen(chalk) : false;
   };
-  const openOptionCount = routeCards.reduce((sum, card) => sum + routeOptionsOf(card).filter((option) => !optionIsDone(card, option)).length, 0);
+  // ✦ 「现在能做什么」: the picks, from the tray and the bubbles — nothing new is decided here.
+  const picks: NowPick[] = streamOn
+    ? nowPicks({ slips: writerSlips, lines: railLines, hinted: new Set(hintedSlips.map((slip) => slip.key)), hintBy: hint?.by ?? null })
+    : [];
+  const nowFresh = picks.filter((pick) => (pick.kind === 'line' || !pick.slip.used) && !nowSeen.has(pick.key)).length;
+  const nowNote = !hint ? null : hint.by === 'writer' ? (writerNote ? { by: 'writer', text: writerNote.text } : null) : { by: hint.by, text: hint.say };
+  const openNow = (next: boolean) => {
+    if (next) setNowSeen((seen) => new Set([...seen, ...picks.map((pick) => pick.key)]));
+    setNowOpen(next);
+  };
+  useEffect(() => { if (!streamOn) setNowOpen(false); }, [streamOn]);
+  const askWriter = askWriterState({ worldReady, worldFrozen: state?.worldFrozen === true, writerLocked });
+  const askWriterForHint = () => {
+    if (askWriter !== 'available') return;
+    void submitWriterText(t(PLAY_HINT_REQUEST), undefined, true, t('✦ A hint, please: what can I do now?'));
+  };
 
   // 「报告问题 / 卡住了」 (lib/report-issue.ts): what goes with a report — shown in the sheet before sending.
   const reportContext: ReportContext = {
@@ -3379,30 +3404,6 @@ export function App() {
               }}
               place={currentName}
               crowded={stageOnScreen}
-              optionCount={openOptionCount}
-              options={(
-            <ChoiceRail
-              variant="drawer"
-              cards={readme ? [readme, ...canvasItems] : canvasItems}
-              projection={`layer:${layer}`}
-              focus={focusCoordinator}
-              /* Any option that resolves is the guide's second move: the player
-                 has found the column and used it. All three
-                 outcomes count — writer prompt, gate, character. */
-              onChoice={(prompt) => { markGuide('options'); runEntityAction(prompt); }}
-              onEnterGate={(target) => { markGuide('options'); void enterGate(target, 'choice-rail'); }}
-              onOpenCharacter={(id) => { markGuide('options'); void meetCharacter(id); }}
-              /* The world's own map, at the foot of the column: the layers it
-                 declares, where the player is, and one click to any of them. */
-              layers={manifest?.layers}
-              currentLayer={layer}
-              isDone={optionIsDone}
-              onEnterLayer={(target) => {
-                markGuide('options');
-                void enterLayer(target).then(applyFollowFailures);
-              }}
-            />
-              )}
             />
           )}
 
@@ -3601,6 +3602,44 @@ export function App() {
 
           {companion && (
             <WriterTrayFab
+              beside={streamOn ? ({ onSlip, closeSheet }) => (
+                <NowPanel
+                  open={nowOpen}
+                  onOpenChange={(next) => { if (next) closeSheet(); openNow(next); }}
+                  picks={picks}
+                  freshCount={nowFresh}
+                  note={nowNote}
+                  faces={faces}
+                  onSlip={onSlip}
+                  onLine={(to, line) => sayTo(to, line)}
+                  ask={askWriter}
+                  onAsk={askWriterForHint}
+                  focus={focusCoordinator}
+                >
+            <ChoiceRail
+              variant="drawer"
+              cards={readme ? [readme, ...canvasItems] : canvasItems}
+              projection={`layer:${layer}`}
+              focus={focusCoordinator}
+              /* Any option that resolves is the guide's second move: the player
+                 has found the column and used it. All three
+                 outcomes count — writer prompt, gate, character. */
+              onChoice={(prompt) => { markGuide('options'); setNowOpen(false); runEntityAction(prompt); }}
+              onEnterGate={(target) => { markGuide('options'); setNowOpen(false); void enterGate(target, 'choice-rail'); }}
+              onOpenCharacter={(id) => { markGuide('options'); setNowOpen(false); void meetCharacter(id); }}
+              /* The world's own map, at the foot of the column: the layers it
+                 declares, where the player is, and one click to any of them. */
+              layers={manifest?.layers}
+              currentLayer={layer}
+              isDone={optionIsDone}
+              onEnterLayer={(target) => {
+                markGuide('options');
+                setNowOpen(false);
+                void enterLayer(target).then(applyFollowFailures);
+              }}
+            />
+                </NowPanel>
+              ) : undefined}
               cards={routeCards}
               projection={`layer:${layer}`}
               onChoice={(prompt) => { runEntityAction(prompt); }}

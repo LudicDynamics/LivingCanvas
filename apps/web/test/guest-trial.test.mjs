@@ -58,7 +58,7 @@ test('prompts: nearly-used and ending once per page, the others every time', () 
   assert.equal(g.shouldAsk('ending', new Set(['ending'])), false);
   for (const r of ['trial', 'unlock', 'cloud']) assert.equal(g.shouldAsk(r, new Set([r])), true, r);
   assert.equal(g.askGuestToSignIn('unlock', { enabled: true, signedIn: true }), false, 'signed in: never');
-  assert.deepEqual([...g.GUEST_REASONS].sort(), ['cloud', 'ending', 'trial', 'trial-low', 'unlock']);
+  assert.deepEqual([...g.GUEST_REASONS].sort(), ['call', 'cloud', 'ending', 'trial', 'trial-low', 'unlock']);
   assert.equal(g.isGuestReason('play'), false);
 });
 

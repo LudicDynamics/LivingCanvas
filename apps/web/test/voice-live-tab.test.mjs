@@ -1,6 +1,6 @@
 // Voice calls in a tab: the tab's server dials the AI service's voice channel
-// (Fish voices in the cloud, tickets from ai) — but only once VOICE_LIVE_AVAILABLE flips at launch.
-// Until then the tab stays on GPT Live, which the service does not carry, so the call button stays hidden.
+// (Fish voices in the cloud, tickets from ai) — only while VOICE_LIVE_AVAILABLE is on (flipped at launch,
+//). Off, the tab stays on GPT Live, which the service does not carry, so the call button stays hidden.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -15,6 +15,6 @@ test('the tab picks its call transport from the one launch switch', () => {
   assert.equal(mode.match(/env\.AIRP_VOICE_PROVIDER = /g)?.length, 2, 'set in exactly those two branches');
 });
 
-test('the switch is still off: calls are not live in a tab yet', () => {
-  assert.match(src('lib/plans.ts'), /export const VOICE_LIVE_AVAILABLE = false;/);
+test('the switch is on: calls are live in a tab', () => {
+  assert.match(src('lib/plans.ts'), /export const VOICE_LIVE_AVAILABLE = true;/);
 });

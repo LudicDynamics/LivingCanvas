@@ -23,8 +23,12 @@ import { GATEWAY_WORLD_ID, WORLD_HEADER } from '../gateway-world.js';
  * ai's side of the contract (proposed; this file is the only place it lives):
  *   POST {VOICE_LIVE_TICKETS_URL}            Authorization: Bearer <account token>
  *                                            X-Worldlines-Product: livingcanvas
- *   → 201 { ticket, url, expires_in, remaining_seconds? }   url = wss://…/v1/voice/live
- *   → 4xx { error: { code, message, billing_url?, resets_at? } }   402 / 429 when out of minutes
+ *   → 201 { ticket, url, expires_in, paid, voice: { remaining_seconds, … } }   url = wss://…/v1/voice/live
+ *       voice.remaining_seconds: what is left today / this month, whichever is fewer; null = no hard limit (vivid)
+ *   → 4xx { error: { code, message, billing_url?, resets_at?, quota?: { limit } } }
+ *       429 quota_exceeded (quota.limit voice_daily_seconds / voice_monthly_seconds: the day's or the month's
+ *       minutes are used up), 429 guest_voice_exhausted (a guest's free minutes: sign in / subscribe),
+ *       402 insufficient_credits (Traveler / Voyager past the included minutes with an empty wallet: top up)
  *   WS  url?character=…&voice=…&language=…&brain=relay
  *       Sec-WebSocket-Protocol: worldlines.voice.v1, ticket.<ticket>
  *
@@ -40,8 +44,8 @@ export const SEAT_SECRET_HEADER = 'x-airp-seat-secret';
 
 export type VoiceTicketAnswer =
   | { mode: 'proxy' }
-  | { mode: 'direct'; url: string; protocols: string[]; expiresIn: number; remainingSeconds?: number }
-  | { mode: 'error'; status: number; code: string; message: string; billingUrl?: string; resetsAt?: string };
+  | { mode: 'direct'; url: string; protocols: string[]; expiresIn: number; remainingSeconds?: number | null }
+  | { mode: 'error'; status: number; code: string; message: string; billingUrl?: string; resetsAt?: string; window?: 'day' | 'month' };
 
 export function voiceTicketsUrl(env: NodeJS.ProcessEnv = process.env): string {
   return (env.VOICE_LIVE_TICKETS_URL ?? '').trim();
@@ -64,6 +68,18 @@ export function gatewayAccessToken(req: Pick<Request, 'headers'>, env: NodeJS.Pr
 }
 
 const TICKET = /^[A-Za-z0-9_-]{16,512}$/;
+
+/**
+ * The seconds left for the countdown: `voice.remaining_seconds` (platform 2026-11-09), else the older top-level
+ * `remaining_seconds`. null = no hard limit (vivid: past the included minutes it is paid by the minute) → no countdown;
+ * absent / unreadable → nothing said, the page shows no countdown either.
+ */
+function remainingOf(body: Record<string, unknown> | null): { remainingSeconds?: number | null } {
+  const voice = body?.voice && typeof body.voice === 'object' ? body.voice as Record<string, unknown> : null;
+  const v = voice && 'remaining_seconds' in voice ? voice.remaining_seconds : body?.remaining_seconds;
+  if (v === null) return { remainingSeconds: null };
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? { remainingSeconds: v } : {};
+}
 
 /** Ask ai for a ticket; never throws (a failure is an answer the page can show). */
 export async function requestVoiceTicket(input: {
@@ -96,17 +112,25 @@ export async function requestVoiceTicket(input: {
   }
   const body = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!response.ok) {
-    const error = (body?.error ?? {}) as { code?: unknown; message?: unknown; billing_url?: unknown; resets_at?: unknown };
-    // Kept for the page: where to get more minutes, and when this month's come back.
+    const error = (body?.error ?? {}) as { code?: unknown; message?: unknown; billing_url?: unknown; resets_at?: unknown; reason?: unknown; quota?: { limit?: unknown; resets_at?: unknown } | null };
+    // Kept for the page: where to get more minutes, when they come back, and which cap ran out (the day's or the month's).
     const billingUrl = typeof error.billing_url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(error.billing_url) ? error.billing_url : undefined;
-    const resetsAt = typeof error.resets_at === 'string' && !Number.isNaN(Date.parse(error.resets_at)) ? error.resets_at : undefined;
+    const resetsRaw = error.resets_at ?? error.quota?.resets_at;
+    const resetsAt = typeof resetsRaw === 'string' && !Number.isNaN(Date.parse(resetsRaw)) ? resetsRaw : undefined;
+    const limit = error.quota?.limit;
+    const window = limit === 'voice_daily_seconds' ? 'day' : limit === 'voice_monthly_seconds' ? 'month' : undefined;
+    // A guest's 402 trial stop (the browser runtime's gateway, reason trial_used) is the guest's minutes too: sign in.
+    const code = typeof error.code === 'string'
+      ? (error.code === 'insufficient_credits' && error.reason === 'trial_used' ? 'guest_voice_exhausted' : error.code)
+      : 'ticket_refused';
     return {
       mode: 'error',
       ...(billingUrl ? { billingUrl } : {}),
       ...(resetsAt ? { resetsAt } : {}),
+      ...(window ? { window } : {}),
       // The account's own refusals (signed out, no minutes left, too many calls) are the player's to see.
       status: [401, 402, 403, 429].includes(response.status) ? response.status : 502,
-      code: typeof error.code === 'string' ? error.code : 'ticket_refused',
+      code,
       message: typeof error.message === 'string' ? error.message : `The voice service answered HTTP ${response.status}.`,
     };
   }
@@ -120,6 +144,6 @@ export async function requestVoiceTicket(input: {
     url: voiceLiveSessionUrl(url, input.cast, { relayBrain: true }),
     protocols: [VOICE_PROTOCOL, `ticket.${ticket}`],
     expiresIn: typeof body?.expires_in === 'number' ? body.expires_in : 60,
-    ...(typeof body?.remaining_seconds === 'number' ? { remainingSeconds: body.remaining_seconds } : {}),
+    ...remainingOf(body),
   };
 }

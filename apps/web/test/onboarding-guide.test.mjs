@@ -126,7 +126,7 @@ test('each step is cleared by its OWN real event, wired where that event happens
   // The same edge also ends the answer as a performance (lib/stage-performance, forced tutorial pacing).
   assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); characterAnswerSettled\(\); (?:experienceAnswered\(\); )?(?:releaseTray\(\); )?\}\}/);
   // options — a resolved rail choice, in all three of its outcomes.
-  assert.match(app, /onChoice=\{\(prompt\) => \{ markGuide\('options'\); runEntityAction\(prompt\); \}\}/);
+  assert.match(app, /onChoice=\{\(prompt\) => \{ markGuide\('options'\); setNowOpen\(false\); runEntityAction\(prompt\); \}\}/);
   assert.match(app, /onEnterGate=\{\(target\) => \{ markGuide\('options'\);/);
   assert.match(app, /onOpenCharacter=\{\(id\) => \{ markGuide\('options'\);/);
   // enter — standing on a layer that is not the world's entry. Loading the

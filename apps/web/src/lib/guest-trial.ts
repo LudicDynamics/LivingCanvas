@@ -20,8 +20,9 @@ import { ACCOUNT_CHANGED_EVENT, openAccountPanel, type AccountReason } from './a
 
 export type { GuestTrialView };
 /** Why a guest is asked to sign in (the account panel's line). */
-export type GuestReason = 'trial' | 'trial-low' | 'unlock' | 'cloud' | 'ending';
-export const GUEST_REASONS: readonly GuestReason[] = ['trial', 'trial-low', 'unlock', 'cloud', 'ending'];
+// 'call': a guest's free Voice Live minutes are used up (LiveCallStatus, 429 guest_voice_exhausted / 4004).
+export type GuestReason = 'trial' | 'trial-low' | 'unlock' | 'cloud' | 'ending' | 'call';
+export const GUEST_REASONS: readonly GuestReason[] = ['trial', 'trial-low', 'unlock', 'cloud', 'ending', 'call'];
 export const isGuestReason = (r: AccountReason): r is GuestReason => typeof r === 'string' && (GUEST_REASONS as readonly string[]).includes(r);
 
 /** Broadcast when the trial's state changed (started, credits re-read). */

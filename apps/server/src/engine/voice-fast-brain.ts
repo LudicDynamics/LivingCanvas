@@ -40,6 +40,7 @@ import {
 } from '@airp/shared';
 import { gatewayFetch, readAiGateway } from '../ai-gateway.js';
 import { DEFAULT_MODEL_PREFERENCES, readModelPreferences, type ModelPreference } from './model-preferences.js';
+import { NARRATION_MODEL } from './narration-model.js';
 
 export type VoiceBrainMode = 'fast' | 'agent';
 
@@ -89,7 +90,9 @@ export function voiceModelEndpoint(
   const gateway = (): VoiceModel | null => {
     const g = readAiGateway(env, { guest: true });
     if (!g) return null;
-    return { baseUrl: g.base, apiKey: g.apiKey, model, via: 'gateway', request: (url, init) => gatewayFetch(g, String(url), init, request) };
+    // the service narrates with `narration` (engine/narration-model.ts) when the character's pick is DeepSeek's
+    const viaModel = (env.AIRP_VOICE_BRAIN_MODEL ?? '').trim() || (preference.provider === 'deepseek' ? NARRATION_MODEL : preference.model);
+    return { baseUrl: g.base, apiKey: g.apiKey, model: viaModel, via: 'gateway', request: (url, init) => gatewayFetch(g, String(url), init, request) };
   };
   // The browser runtime / a configured service: every agent goes there.
   if ((env.AIRP_AI_BASE ?? '').trim()) return gateway();
@@ -114,7 +117,7 @@ export function voiceModelEndpoint(
   const own = (env.DEEPSEEK_API_KEY ?? '').trim();
   if (own) return { baseUrl: (env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com').replace(/\/+$/, ''), apiKey: own, model: flash, via: 'own', request };
   const viaGateway = gateway();
-  return viaGateway ? { ...viaGateway, model: flash } : null;
+  return viaGateway ? { ...viaGateway, model: (env.AIRP_VOICE_BRAIN_MODEL ?? '').trim() || NARRATION_MODEL } : null;
 }
 
 // ——————————————————————————————————————————————————————————————————————
@@ -307,7 +310,7 @@ export interface FastBrainDeps {
   readSession(): string | null;
   /** Record a finished exchange into the character's history. Background; its failure is only logged. */
   record(player: string, reply: string): Promise<void>;
-  /** A frame for the canvas fan-out (full text: the dialogue shows what she said, stage directions and all). */
+  /** A frame for the canvas fan-out (full text: the dialogue shows what she said, stage directions and all), marked `via: 'voice'`. */
   broadcast?(frame: Record<string, unknown>): void;
   /** No first word by then → the turn fails (a non-fatal notice on the call). */
   firstTokenTimeoutMs?: number;
@@ -327,13 +330,21 @@ export interface FastBrain {
   busy(): boolean;
 }
 
+/**
+ * The id every frame of one call line carries up to voice-live: `voice:<n>`, n counting this
+ * call's `character_prompt`s from 1. The fast brain and the agent relay (voice-live-brain.ts)
+ * number them the same way, so a frame can always be told apart from a superseded line's.
+ */
+export const voiceTurnId = (n: number): string => `voice:${n}`;
+
 /** How many of this call's own turns ride along as chat messages. */
 const CALL_TURNS = 8;
 
 /**
  * `up(frame)` sends one brain frame back to voice-live (the relay wraps and
  * save-scopes it). Frames: `character_delta` (speech-clean), `character_idle`,
- * `error` — the ones voice-live's RelayCharacterBrain reads.
+ * `error` — the ones voice-live's RelayCharacterBrain reads — each with its
+ * line's `turnId` (voiceTurnId).
  */
 export function createFastBrain(deps: FastBrainDeps, up: (frame: Record<string, unknown>) => void): FastBrain {
   const { characterId, worldRoot } = deps;
@@ -349,8 +360,11 @@ export function createFastBrain(deps: FastBrainDeps, up: (frame: Record<string, 
   const records = new Set<Promise<void>>();
 
   const frame = (type: string, extra: Record<string, unknown> = {}) => ({ type, characterId, savePath: worldRoot, ...extra });
+  /** A frame up for line `id` (the fan-out keeps its own shape). */
+  const upFrame = (id: number, type: string, extra: Record<string, unknown> = {}) => frame(type, { ...extra, turnId: voiceTurnId(id) });
+  // `via: 'voice'`: a call's line on the fan-out (a page relaying a direct call never sends it up again).
   const fan = (type: string, extra: Record<string, unknown> = {}) => {
-    try { deps.broadcast?.(frame(type, extra)); } catch { /* the fan-out is best-effort */ }
+    try { deps.broadcast?.(frame(type, { ...extra, via: 'voice' })); } catch { /* the fan-out is best-effort */ }
   };
 
   const record = (player: string, reply: string) => {
@@ -398,12 +412,12 @@ export function createFastBrain(deps: FastBrainDeps, up: (frame: Record<string, 
         fan('character_delta', { delta });
         fanned = true;
         const say = spoken.push(delta);
-        if (say) up(frame('character_delta', { delta: say }));
+        if (say) up(upFrame(id, 'character_delta', { delta: say }));
       }
       if (!live()) return;
       const tail = spoken.end();
-      if (tail) up(frame('character_delta', { delta: tail }));
-      up(frame('character_idle'));
+      if (tail) up(upFrame(id, 'character_delta', { delta: tail }));
+      up(upFrame(id, 'character_idle'));
       const text = turn.full.trim();
       settle(turn, text);
       log(`[AIRP VoiceBrain] ${characterId}: reply done in ${Date.now() - started} ms (${text.length} chars)`);
@@ -414,7 +428,7 @@ export function createFastBrain(deps: FastBrainDeps, up: (frame: Record<string, 
       const reason = timedOut ? 'the character took too long to answer' : err instanceof Error ? err.message : String(err);
       log(`[AIRP VoiceBrain] ${characterId}: turn failed: ${reason}`);
       settle(turn, null);
-      if (!closed) up(frame('error', { message: reason }));
+      if (!closed) up(upFrame(id, 'error', { message: reason }));
     } finally {
       clearTimeout(timer);
       if (fanned) { fan('character_message', { text: turn.full.trim() }); fan('character_idle'); }
@@ -438,9 +452,10 @@ export function createFastBrain(deps: FastBrainDeps, up: (frame: Record<string, 
     prompt(message: string) {
       if (closed) return;
       stop();
+      const id = ++seq;
       const text = message.trim();
-      if (!text) { up(frame('character_idle')); return; }
-      const turn: Turn = { controller: new AbortController(), id: ++seq, message: text, full: '', settled: false };
+      if (!text) { up(upFrame(id, 'character_idle')); return; }
+      const turn: Turn = { controller: new AbortController(), id, message: text, full: '', settled: false };
       current = turn;
       void run(turn);
     },

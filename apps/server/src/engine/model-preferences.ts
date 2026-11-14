@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AgentModelSelectionSchema } from '@airp/shared';
+import { narrationModelFor } from './narration-model.js';
 
 export type ModelPreference = { provider: string; model: string; thinking: 'off' | 'low' | 'medium' | 'high' };
 export type ModelPreferences = Partial<Record<'writer' | 'character', ModelPreference>>;
@@ -73,9 +74,10 @@ export const DEFAULT_MODEL_PREFERENCES: Record<'writer' | 'character', ModelPref
  * The CLI flags for a role: the player's saved pick for this save, else the world's own hint (world.json `models`,
  * already checked against the plan and the provider config by engine/world-models.ts), else the default.
  */
-export function modelPreferenceArgs(worldRoot: string, role: 'writer' | 'character', worldHint?: ModelPreference | null): string[] {
+export function modelPreferenceArgs(worldRoot: string, role: 'writer' | 'character', worldHint?: ModelPreference | null, env: NodeJS.ProcessEnv = process.env): string[] {
   const preference = readModelPreferences(worldRoot)[role] ?? worldHint ?? DEFAULT_MODEL_PREFERENCES[role];
-  return ['--provider', preference.provider, '--model', preference.model, '--thinking', preference.thinking];
+  // On the Worldlines AI service a DeepSeek pick narrates with `narration` (engine/narration-model.ts)
+  return ['--provider', preference.provider, '--model', narrationModelFor(preference.provider, preference.model, env), '--thinking', preference.thinking];
 }
 export function writeModelPreferences(worldRoot: string, preferences: ModelPreferences): void {
   const dir = path.join(worldRoot, '.airpworld');

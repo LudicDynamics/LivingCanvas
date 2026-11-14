@@ -1,0 +1,223 @@
+/* ✦ 「现在能做什么」. The button sits left of the writer's ✎, same row; the card rises above it. */
+
+.writer-fab__buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.now-fab {
+  position: relative;
+}
+
+.now-fab__button {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ux-radius-avatar);
+  border: 1px solid var(--ux-color-line);
+  background: var(--ux-color-cream);
+  color: var(--ux-color-ink);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--ux-shadow-soft);
+  position: relative;
+  display: grid;
+  place-items: center;
+  transition: transform var(--ux-motion-fast) var(--ux-motion-ink),
+    box-shadow var(--ux-motion-fast) var(--ux-motion-ink);
+}
+
+.now-fab__button:hover,
+.now-fab[data-open='true'] .now-fab__button {
+  transform: translateY(-1px);
+  box-shadow: var(--ux-shadow-halo);
+}
+
+.now-fab__count {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--ux-radius-pill);
+  border: 1.5px solid var(--ux-color-rust);
+  background: var(--ux-color-paper);
+  color: var(--ux-color-rust);
+  font: 600 11px/16px var(--ux-font-machine);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The writer's hover tray belongs to the ✎ only: not while the pointer is on ✦ or its card is open. */
+.writer-fab:has(.now-fab:hover) .writer-tray,
+.writer-fab:has(.now-fab[data-open='true']) .writer-tray {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.now-card {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  box-sizing: border-box;
+  border-radius: var(--ux-radius-panel);
+  background: color-mix(in srgb, var(--ux-color-paper) 96%, transparent);
+  border: 1px solid var(--ux-color-line);
+  box-shadow: var(--ux-shadow-halo);
+  color: var(--ux-color-ink);
+  text-align: left;
+}
+
+.now-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 14px/1.3 var(--ux-font-human);
+}
+
+.now-card__close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  border-radius: var(--ux-radius-pill);
+}
+
+.now-card__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.now-card__title {
+  margin: 0;
+  font: 600 11px/1.2 var(--ux-font-machine);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.now-card__note {
+  margin: 0;
+  padding: 6px 8px;
+  font: italic 14px/1.4 var(--ux-font-human);
+  border-left: 2px solid var(--ux-color-rust);
+  background: color-mix(in srgb, var(--ux-color-cream) 60%, transparent);
+}
+
+.now-card__note-mark { margin-right: 6px; font-style: normal; }
+
+.now-card__picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.now-pick {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--ux-color-line);
+  background: var(--ux-color-paper);
+  color: var(--ux-color-ink);
+  font: 14px/1.3 var(--ux-font-human);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--ux-motion-fast) var(--ux-motion-ink);
+}
+
+.now-pick:hover { transform: translateX(-2px); }
+
+/* A writer's move is a square paper slip (as in the tray); a line is a rounded bubble. */
+.now-pick--slip { border-left: 3px solid var(--ux-color-ink); border-radius: 2px; }
+.now-pick--slip[data-used] { border-left-color: var(--ux-color-line); }
+.now-pick--line { border-radius: 14px; }
+
+.now-pick__glyph { flex: none; width: 1.2em; text-align: center; }
+.now-pick__label { flex: 1; min-width: 0; }
+.now-pick__who {
+  flex: none;
+  font: 11px/1.2 var(--ux-font-machine);
+  opacity: 0.65;
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-card__empty {
+  margin: 0;
+  font: 13px/1.4 var(--ux-font-human);
+  opacity: 0.75;
+}
+
+/* The ChoiceRail (drawer variant) inside: it brings its own rows; only trim its outer spacing. */
+.now-card__list > :not(.now-card__title) { margin: 0; }
+
+.now-card__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ux-color-line);
+}
+
+.now-card__ask-button {
+  min-height: 40px;
+  border: 1px solid var(--ux-color-ink);
+  border-radius: var(--ux-radius-pill);
+  background: transparent;
+  color: var(--ux-color-ink);
+  font: 14px/1.3 var(--ux-font-human);
+  cursor: pointer;
+}
+
+.now-card__ask-button:disabled { opacity: 0.5; cursor: default; }
+
+.now-card__ask small {
+  font: 11px/1.3 var(--ux-font-machine);
+  opacity: 0.7;
+  text-align: center;
+}
+
+/* Narrow: a bottom sheet across the width, clear of the ✎ row; the dock's reply row keeps room for both buttons. */
+@media (max-width: 1100px) {
+  :root:has(.now-fab) { --character-dock-fab-room: 120px; }
+  .now-card {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 62dvh;
+  }
+  .now-pick { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-fab__button, .now-pick { transition: none; }
+}

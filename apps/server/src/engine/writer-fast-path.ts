@@ -34,7 +34,8 @@
  * path's ops run as the WRITER, which is never a player turn — so a beat is
  * counted exactly once on either path (engine/player-turn.ts).
  *
- * Other knobs: AIRP_WRITER_FAST_PATH_MODEL (default deepseek-v4-flash),
+ * Other knobs: AIRP_WRITER_FAST_PATH_MODEL (default deepseek-v4-flash on an own DeepSeek key, `narration` on the
+ * Worldlines AI service: engine/narration-model.ts),
  * AIRP_WRITER_FAST_PATH_MAX_CHARS (pack budget, default 60000 ≈ 24k tokens),
  * AIRP_WRITER_FAST_PATH_TIMEOUT_MS (default 20000).
  */
@@ -47,6 +48,7 @@ import {
   type FastPathPack, type FastReply, type FastOp, type FastOpResult, type FastValidation, type LocalWorldStore, type FastPathAskRecord,
 } from '@airp/shared';
 import { gatewayFetch, readAiGateway } from '../ai-gateway.js';
+import { narrationModelFor } from './narration-model.js';
 import { readWorldSettings } from './world-settings.js';
 import { isAuthoringWorld } from '../world-workshop.js';
 
@@ -338,7 +340,8 @@ export class WriterFastPath {
     return { ok: true, store, layer: routed.layer, endpoint };
   }
 
-  private model(): string { return this.env.AIRP_WRITER_FAST_PATH_MODEL?.trim() || 'deepseek-v4-flash'; }
+  // On the Worldlines AI service the beat narrates with `narration` (engine/narration-model.ts); an own DeepSeek key keeps deepseek-v4-flash
+  private model(): string { return this.env.AIRP_WRITER_FAST_PATH_MODEL?.trim() || narrationModelFor('deepseek', 'deepseek-v4-flash', this.env); }
 
   /**
    * Shadow: pack + one call + parse + validate, nothing written. Returns a

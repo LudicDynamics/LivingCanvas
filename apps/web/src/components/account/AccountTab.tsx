@@ -68,6 +68,7 @@ export function reasonLine(reason: NonNullable<AccountReason>, t: (key: string) 
     case 'unlock': return t('Sign in to unlock every world.');
     case 'cloud': return t('Sign in to save to the cloud.');
     case 'ending': return t('You reached an ending! Sign in to keep this run.');
+    case 'call': return t('Sign in or subscribe to keep making voice calls.');
   }
 }
 
