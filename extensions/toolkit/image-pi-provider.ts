@@ -55,7 +55,7 @@ function referenceBlock(reference: { dataB64: string; mimeType: string }) {
 }
 
 export function createPiImageProvider(env: NodeJS.ProcessEnv = process.env): ImageProvider | null {
-  // AIRP_IMAGE_MODEL, else gpt-image-1 when OpenAI is reachable, else the OpenRouter default (doc-tools/11 §4.3.3)
+  // AIRP_IMAGE_MODEL, else gpt-image-2.5-flare when OpenAI is reachable, else the OpenRouter default (doc-tools/11 §4.3.3)
   const raw = resolveImageModelId(env);
   const [providerId, ...rest] = raw.split('/');
   const modelId = rest.join('/');

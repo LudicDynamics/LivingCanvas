@@ -58,7 +58,7 @@ test('keys: DeepSeek carries chat, OpenAI fills images / voices / voice input; W
   const routes = lk.runtimeRoutes(s);
   assert.deepEqual(Object.keys(routes).sort(), ['chat', 'image', 'stt', 'tts']);
   assert.equal(routes.chat.flavor, 'deepseek');
-  assert.equal(routes.image.model, 'gpt-image-1');
+  assert.equal(routes.image.model, 'gpt-image-2.5-flare', 'niko 2026-11-14: no gpt-image-1 anywhere');
   assert.deepEqual(lk.runtimeRoutes({ ...s, source: 'worldlines' }), {});
   const moved = lk.chooseFor(s, 'chat', oa.id);
   assert.equal(lk.runtimeRoutes(moved).chat.model, 'gpt-5-mini');

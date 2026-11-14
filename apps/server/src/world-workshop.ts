@@ -129,13 +129,13 @@ const PROMPT_MAX = 2000;
  * reachable from the server; a deployment on it uploads covers instead.
  */
 export function createCoverPainter(env: NodeJS.ProcessEnv = process.env): CoverPainter | null {
-  // the same model the writer's generate_image would pick (an own OpenAI key alone → openai/gpt-image-1)
+  // the same model the writer's generate_image would pick (an own OpenAI key alone → openai/gpt-image-2.5-flare)
   let raw = resolveImageModelId(env);
   let request: typeof fetch = fetch;
   // No own OpenAI key, signed in: paint through the account (ai-gateway.ts).
   const gateway = (env.OPENAI_API_KEY ?? '').trim() ? null : readAiGateway(env);
   if (gateway?.account && !(env.AIRP_AI_BASE ?? '').trim()) {
-    if (!raw.startsWith('openai/')) raw = `openai/${(env.AIRP_AI_IMAGE_MODEL ?? '').trim() || 'gpt-image-1'}`;
+    if (!raw.startsWith('openai/')) raw = `openai/${(env.AIRP_AI_IMAGE_MODEL ?? '').trim() || 'gpt-image-2.5-flare'}`;
     env = { ...env, AIRP_AI_BASE: gateway.base };
     request = (url, init) => gatewayFetch(gateway, String(url), init);
   }

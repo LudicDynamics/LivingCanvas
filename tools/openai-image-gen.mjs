@@ -20,7 +20,7 @@ for (const name of ['.env.local', '.env']) {
 
 const API_KEY = process.env.OPENAI_API_KEY || '';
 const BASE = (process.env.AIRP_IMAGE_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-const DEFAULT_MODEL = process.env.AIRP_IMAGE_MODEL || 'openai/gpt-image-2';
+const DEFAULT_MODEL = process.env.AIRP_IMAGE_MODEL || 'openai/gpt-image-2.5-flare';
 
 function die(message, code = 1) {
   console.error(`\n✗ ${message}\n`);
@@ -79,7 +79,7 @@ function help() {
 
 选项:
   -o, --out <路径>             输出文件或目录（默认：当前目录自动命名）
-      --model <名>             默认 AIRP_IMAGE_MODEL 或 openai/gpt-image-2
+      --model <名>             默认 AIRP_IMAGE_MODEL 或 openai/gpt-image-2.5-flare
       --size <尺寸>             例如 1024x1024、1536x1024、1024x1536
       --width <像素>            与 --height 一起指定尺寸
       --height <像素>
@@ -90,7 +90,7 @@ function help() {
 
 环境变量:
   OPENAI_API_KEY               OpenAI 或兼容网关密钥
-  AIRP_IMAGE_MODEL             模型名，默认 openai/gpt-image-2
+  AIRP_IMAGE_MODEL             模型名，默认 openai/gpt-image-2.5-flare
   AIRP_IMAGE_BASE_URL          图片 API 基地址，优先于 OPENAI_BASE_URL
   OPENAI_BASE_URL              OpenAI-compatible API 基地址
   AIRP_IMAGE_QUALITY           默认 quality

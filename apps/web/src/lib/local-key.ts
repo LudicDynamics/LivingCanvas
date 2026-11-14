@@ -71,7 +71,7 @@ export const LOCAL_KEY_PRESETS: readonly LocalKeyPreset[] = [
   { id: 'deepseek', label: 'DeepSeek', base: 'https://api.deepseek.com', check: '/models',
     models: { chat: ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-chat', 'deepseek-reasoner'] } },
   { id: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', check: '/models',
-    models: { chat: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini', 'gpt-4o-mini'], image: ['gpt-image-1', 'gpt-image-1-mini'], tts: ['gpt-4o-mini-tts', 'tts-1'], stt: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'] } },
+    models: { chat: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini', 'gpt-4o-mini'], image: ['gpt-image-2.5-flare', 'gpt-image-2'], tts: ['gpt-4o-mini-tts', 'tts-1'], stt: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'] } },
   // OpenRouter's /models is public: /key is the authenticated read.
   { id: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', check: '/key',
     models: { chat: ['deepseek/deepseek-chat', 'openai/gpt-5-mini', 'google/gemini-2.5-flash'] } },

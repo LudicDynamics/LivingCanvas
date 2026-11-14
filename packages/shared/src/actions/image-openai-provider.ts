@@ -52,11 +52,11 @@ export const OPENAI_IMAGE_DEFAULT_QUALITY = 'medium';
 
 /** The OpenRouter default (doc-tools/11 §4.3.3) — only when nothing points at OpenAI. */
 export const OPENROUTER_DEFAULT_IMAGE_MODEL = 'openrouter/google/gemini-2.5-flash-image';
-export const OPENAI_DEFAULT_IMAGE_MODEL = 'openai/gpt-image-1';
+export const OPENAI_DEFAULT_IMAGE_MODEL = 'openai/gpt-image-2.5-flare';
 
 /**
  * The image model id generate_image (and the cover painter) will use: AIRP_IMAGE_MODEL when set; otherwise
- * OpenAI's gpt-image-1 whenever this machine can reach OpenAI's Images API — an own OPENAI_API_KEY without an
+ * OpenAI's gpt-image-2.5-flare whenever this machine can reach OpenAI's Images API — an own OPENAI_API_KEY without an
  * OPENROUTER_API_KEY, or the Worldlines AI service (AIRP_AI_BASE) — and the OpenRouter default only otherwise.
  * (Before: an own OpenAI key alone fell back to OpenRouter and failed with no_credentials.)
  */

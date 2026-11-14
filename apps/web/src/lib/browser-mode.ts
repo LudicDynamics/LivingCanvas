@@ -72,7 +72,7 @@ export const browserDeployment = (() => {
     /** JSON { "<model id the server asks for>": "<gateway model id>" }; empty = none. */
     modelMap: envValue('VITE_AIRP_MODEL_MAP'),
     /** Image model through the gateway, `openai/<id>` (the writer's generate_image and covers). */
-    imageModel: envValue('VITE_AIRP_IMAGE_MODEL') ?? 'openai/gpt-image-1',
+    imageModel: envValue('VITE_AIRP_IMAGE_MODEL') ?? 'openai/gpt-image-2.5-flare',
     /** Optional `character=voice,…` routing to the studio voice (AIRP_TTS_CHARACTER_VOICES). */
     characterVoices: envValue('VITE_AIRP_TTS_CHARACTER_VOICES'),
     /**

@@ -387,7 +387,7 @@ export function aiRoutes(env: NodeJS.ProcessEnv = process.env) {
   // the model generate_image will actually use (resolveImageModelId), and whether THIS machine holds its key
   const image = resolveImageModelId(env);
   const imageOwn = image.startsWith('openrouter/') ? has('OPENROUTER_API_KEY') : image.startsWith('openai/') ? has('OPENAI_API_KEY') : false;
-  // without its own key the image goes through the account / service (launch.ts points it at gpt-image-1 there);
+  // without its own key the image goes through the account / service (launch.ts points it at gpt-image-2.5-flare there);
   // with neither it is unavailable — never reported as "own"
   const imagePath: AiPath = imageOwn ? 'own' : via;
   return {

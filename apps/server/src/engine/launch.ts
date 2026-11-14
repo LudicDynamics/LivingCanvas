@@ -108,7 +108,7 @@ function agentDirEnv(repoRoot: string): Record<string, string> {
 
 /**
  * Not signed in: name the image model the agent will use, so an own OPENAI_API_KEY with no AIRP_IMAGE_MODEL
- * draws with openai/gpt-image-1 instead of falling back to the OpenRouter default (no_credentials).
+ * draws with openai/gpt-image-2.5-flare instead of falling back to the OpenRouter default (no_credentials).
  */
 export function ownImageEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   if ((env.AIRP_IMAGE_MODEL ?? '').trim()) return {};
@@ -136,7 +136,7 @@ function accountImageEnv(proxy: string): Record<string, string> {
   const model = (process.env.AIRP_IMAGE_MODEL ?? '').trim();
   const own = model.startsWith('openrouter/') ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
   if ((own ?? '').trim()) return {};
-  return { AIRP_AI_BASE: proxy, AIRP_IMAGE_MODEL: model.startsWith('openai/') ? model : `openai/${(process.env.AIRP_AI_IMAGE_MODEL ?? '').trim() || 'gpt-image-1'}` };
+  return { AIRP_AI_BASE: proxy, AIRP_IMAGE_MODEL: model.startsWith('openai/') ? model : `openai/${(process.env.AIRP_AI_IMAGE_MODEL ?? '').trim() || 'gpt-image-2.5-flare'}` };
 }
 
 /**
