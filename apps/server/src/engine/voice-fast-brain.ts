@@ -90,8 +90,9 @@ export function voiceModelEndpoint(
   const gateway = (): VoiceModel | null => {
     const g = readAiGateway(env, { guest: true });
     if (!g) return null;
-    // the service narrates with `narration` (engine/narration-model.ts) when the character's pick is DeepSeek's
-    const viaModel = (env.AIRP_VOICE_BRAIN_MODEL ?? '').trim() || (preference.provider === 'deepseek' ? NARRATION_MODEL : preference.model);
+    // the service narrates with `narration` (engine/narration-model.ts) when the character's pick is DeepSeek's —
+    // on a Worldlines sign-in only: a personal access token (AIRP_AI_KEY) is refused it and keeps deepseek-v4-flash
+    const viaModel = (env.AIRP_VOICE_BRAIN_MODEL ?? '').trim() || (preference.provider === 'deepseek' ? (g.account ? NARRATION_MODEL : 'deepseek-v4-flash') : preference.model);
     return { baseUrl: g.base, apiKey: g.apiKey, model: viaModel, via: 'gateway', request: (url, init) => gatewayFetch(g, String(url), init, request) };
   };
   // The browser runtime / a configured service: every agent goes there.
@@ -117,7 +118,7 @@ export function voiceModelEndpoint(
   const own = (env.DEEPSEEK_API_KEY ?? '').trim();
   if (own) return { baseUrl: (env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com').replace(/\/+$/, ''), apiKey: own, model: flash, via: 'own', request };
   const viaGateway = gateway();
-  return viaGateway ? { ...viaGateway, model: (env.AIRP_VOICE_BRAIN_MODEL ?? '').trim() || NARRATION_MODEL } : null;
+  return viaGateway ? { ...viaGateway, model: (env.AIRP_VOICE_BRAIN_MODEL ?? '').trim() || (readAiGateway(env, { guest: true })?.account ? NARRATION_MODEL : 'deepseek-v4-flash') } : null;
 }
 
 // ——————————————————————————————————————————————————————————————————————

@@ -190,7 +190,9 @@ test("the model connection is the character's: own key from models.json, else th
   const viaGateway = voiceModelEndpoint(repo, world, { env: { AIRP_AI_BASE: 'https://ai.example/v1', AIRP_AI_KEY: 'pat' } });
   assert.equal(viaGateway.via, 'gateway');
   assert.equal(viaGateway.baseUrl, 'https://ai.example/v1');
-  assert.equal(viaGateway.model, 'narration', 'on the service a DeepSeek character narrates with `narration` (niko 2026-11-14)');
+  assert.equal(viaGateway.model, 'deepseek-v4-flash', 'a personal access token is refused `narration` by the service (ai 0036): DeepSeek flash');
+  const viaAccount = voiceModelEndpoint(repo, world, { env: { AIRP_AI_BASE: 'https://ai.example/v1' } });
+  assert.equal(viaAccount.model, 'narration', 'on a Worldlines sign-in a DeepSeek character narrates with `narration` (niko 2026-11-14)');
   assert.equal(voiceModelEndpoint(repo, world, { env: { AIRP_AI_ACCOUNT: '0' } }), null, 'no key, not signed in: none');
   const override = voiceModelEndpoint(repo, world, { env: { DEEPSEEK_API_KEY: 'sk', AIRP_VOICE_BRAIN_MODEL: 'deepseek-flash', AIRP_AI_ACCOUNT: '0' } });
   assert.equal(override.model, 'deepseek-flash');
