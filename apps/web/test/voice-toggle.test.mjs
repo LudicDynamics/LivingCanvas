@@ -69,7 +69,11 @@ test('off persists, cuts the current line, and announces the change; on does not
 test('reachable in play, synced with Settings, labelled in four locales', () => {
   const app = read('src/App.tsx');
   const edge = app.slice(app.indexOf('className="prototype-edge-controls'), app.indexOf('</div>', app.indexOf('className="prototype-edge-controls')));
-  assert.match(edge, /<VoiceToggle \/>/, 'the edge controls (on screen with the header closed) hold the toggle');
+  //(「按钮有点太多了」): it moved from the always-visible edge controls into the header ▾ opens.
+  assert.doesNotMatch(edge, /<VoiceToggle \/>/, 'no longer always on screen');
+  const header = app.slice(app.indexOf('<header className="prototype-worldtop'), app.indexOf('</header>', app.indexOf('<header className="prototype-worldtop')));
+  assert.match(header, /<VoiceToggle \/>\s*<MuteButton \/>/, 'the header holds it, beside the sound switch');
+  assert.equal(app.match(/<VoiceToggle \/>/g)?.length, 1);
   const settings = read('src/components/TtsSettings.tsx');
   assert.match(settings, /addEventListener\('airp:prefs-changed', sync\)/);
   assert.match(settings, /toggleCharacterVoice\(e\.target\.checked\)/);

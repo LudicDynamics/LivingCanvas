@@ -93,8 +93,9 @@ import { buildInteractiveFields as buildChoiceFields, visibleChoiceOptions as vi
 import { hintSlips, linesFor, markUsed, mergeSlips, optionDoneOf, optionUsedOf, readUsed, routeOptions, SAY_LINE_EVENT, type RouteCard, type SayLineRequest, type WriterSlip } from './lib/option-routing.js';
 import { resetHint, useHint } from './lib/hint-store.js';
 import { WriterTrayFab } from './components/chrome/WriterTrayFab.js';
-import { NowPanel } from './components/chrome/NowPanel.js';
 import { askWriterState, nowPicks, type NowPick } from './lib/now-model.js';
+import { labelsShown, noteLabelBeat, readLabelBeats } from './lib/chrome-labels.js';
+import { railGroups, railPlaces } from './lib/choice-rail-model.js';
 import { MessageDrawer } from './components/chrome/MessageDrawer.js';
 import { canvasChalks, chalkIsOpen, messageStream, orderChalks, readChalkKeep, useMessageStream, useRetiringChalks, useStreamHistory, type ChalkLike } from './lib/message-stream.js';
 import { streamItemsOfEvent, type StreamEventLike } from '@airp/shared/stream-history';
@@ -729,6 +730,9 @@ export function App() {
   const turnContext = useRef({ manifest, shelf, layer });
   const turnCounts = useRef(new Map<string, number>());
   turnContext.current = { manifest, shelf, layer };
+  // The words over ✎ / the bag / the avatar, for a player's first beats (lib/chrome-labels.ts).
+  const [labelBeats, setLabelBeats] = useState(readLabelBeats);
+  const labelBeat = useCallback(() => setLabelBeats((beats) => (labelsShown(beats) ? noteLabelBeat() : beats)), []);
   useEffect(() => {
     let began: { at: number; turn: boolean } | null = null;
     return subscribeWriterState(() => {
@@ -738,6 +742,7 @@ export function App() {
       began = null;
       // A replayed history flips writing → idle at once, and chalk is not a turn: only a turn that ran counts.
       if (!turn?.turn || writer.error || Date.now() - turn.at < 1500) return;
+      labelBeat();
       const { manifest: current, shelf: saves, layer: place } = turnContext.current;
       const group = saves.groups?.find(g => g.saves.some(save => save.active));
       const active = group?.saves.find(save => save.active);
@@ -2878,13 +2883,14 @@ export function App() {
   }, [profileOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // A guide / tutorial step whose target lives in the drawer pulls it up first.
   const [drawerTab, setDrawerTab] = useState<{ tab: DrawerTab; n: number } | null>(null);
-  // ✦ 「现在能做什么」: the layer's whole list lives there now, not in a drawer page.
-  const [nowOpen, setNowOpen] = useState(false);
-  const [nowSeen, setNowSeen] = useState<ReadonlySet<string>>(() => new Set());
+  // 「现在可以做」: the layer's whole list lives under 「全部选项」 there.
+  const [nowListOpen, setNowListOpen] = useState(false);
+  const nowListOpenRef = useRef(false);
+  nowListOpenRef.current = nowListOpen;
   useEffect(() => onDrawerRequest(({ tab }) => {
     if (!streamOn) return;
-    // A guide / tutorial step pointing at 「选项」 opens ✦, where the list is.
-    if (tab === 'options') { setNowOpen(true); return; }
+    // A guide / tutorial step pointing at 「选项」 opens the ✎ sheet with the whole list unfolded.
+    if (tab === 'options') { setNowListOpen(true); if (!writerSheetOpenRef.current) onWriterOpenChangeRef.current(true); return; }
     setProfileOpen(false);
     setStreamSolo(true);
     setDrawerTab((current) => ({ tab, n: (current?.n ?? 0) + 1 }));
@@ -2895,7 +2901,6 @@ export function App() {
   /** The writer sheet opens / closes; the message drawer rises and falls with it. */
   const onWriterOpenChange = (next: boolean): void => {
     if (next) {
-      setNowOpen(false);
       writerSuspendedForBagRef.current = false;
       setBagOpen(false);
     }
@@ -2909,6 +2914,8 @@ export function App() {
       setIsGodHandOpen(false);
       // Put away together: a drawer opened on its own goes down with the writer too.
       setStreamSolo(false);
+      // 「全部选项」 folds back up with the sheet.
+      if (nowListOpenRef.current) setNowListOpen(false);
     }
     // Only one listener at a time: opening the
     // writer collapses whoever was being spoken to.
@@ -2922,6 +2929,12 @@ export function App() {
       if (!(coarse && writerSlips.length > 0)) window.setTimeout(() => writerRef.current?.focus(), 0);
     }
   };
+  const onWriterOpenChangeRef = useRef(onWriterOpenChange);
+  onWriterOpenChangeRef.current = onWriterOpenChange;
+  const writerSheetOpenRef = useRef(writerSheetOpen);
+  writerSheetOpenRef.current = writerSheetOpen;
+  /** A pick, a line or an option from the 「现在可以做」 part of the sheet: done, so the sheet goes down. */
+  const closeWriterSheet = (): void => { if (writerSheetOpenRef.current) onWriterOpenChange(false); };
   /** The drawer's ⌄: down together — a writer sheet that is up goes down with it. */
   const closeStream = (): void => {
     setStreamSolo(false);
@@ -2983,17 +2996,21 @@ export function App() {
     const chalk = pageChalks.find((c) => c.path === path);
     return chalk ? chalkAsks(chalk) && !chalkOpen(chalk) : false;
   };
-  // ✦ 「现在能做什么」: the picks, from the tray and the bubbles — nothing new is decided here.
+  // 「现在可以做」: the picks, from the tray and the bubbles — nothing new is decided here.
   const picks: NowPick[] = streamOn
     ? nowPicks({ slips: writerSlips, lines: railLines, hinted: new Set(hintedSlips.map((slip) => slip.key)), hintBy: hint?.by ?? null })
     : [];
-  const nowFresh = picks.filter((pick) => (pick.kind === 'line' || !pick.slip.used) && !nowSeen.has(pick.key)).length;
   const nowNote = !hint ? null : hint.by === 'writer' ? (writerNote ? { by: 'writer', text: writerNote.text } : null) : { by: hint.by, text: hint.say };
-  const openNow = (next: boolean) => {
-    if (next) setNowSeen((seen) => new Set([...seen, ...picks.map((pick) => pick.key)]));
-    setNowOpen(next);
-  };
-  useEffect(() => { if (!streamOn) setNowOpen(false); }, [streamOn]);
+  const nowListCards = readme ? [readme, ...canvasItems] : canvasItems;
+  // The N of 「全部选项 · N」: the same groups and places the list draws.
+  const nowListCount = streamOn
+    ? railGroups(nowListCards, { fromPrologue: readFromPrologue() !== null, isDone: optionIsDone }).reduce((n, group) => n + group.options.length, 0)
+      + railPlaces(manifest?.layers, layer).filter((place) => place.relation !== 'here').length
+    : 0;
+  useEffect(() => { if (!streamOn) setNowListOpen(false); }, [streamOn]);
+  // A short word over ✎, the bag and the avatar for a player's first beats (lib/chrome-labels.ts;
+  // 「所有的按钮有些不知道什么意思」). Companion only — the classic shell has its own labelled dock.
+  const chromeLabels = companion && !nookChar && !launcherOpen && labelsShown(labelBeats);
   const askWriter = askWriterState({ worldReady, worldFrozen: state?.worldFrozen === true, writerLocked });
   const askWriterForHint = () => {
     if (askWriter !== 'available') return;
@@ -3199,6 +3216,9 @@ export function App() {
               worldKey={activeWorldPath ?? manifest?.id ?? null}
             />
             <TtsSettings focus={focusCoordinator} />
+            {/* Character voice on/off in one tap — in the header ▾ opens, beside the sound
+                switch, sinceasked for fewer controls always on screen. */}
+            <VoiceToggle />
             <MuteButton />
             <PerformanceSettingsTrigger variant="header" open={performanceSettingsOpen} onOpen={openPerformanceSettings} />
             <button className="prototype-quiet prototype-header-close" onClick={() => toggleShell('header')} aria-label={t("Close header")}><ChevronUp size={16} /></button>
@@ -3216,8 +3236,6 @@ export function App() {
             <div className="prototype-edge-controls prototype-chrome">
               {!companion && <button onClick={() => toggleShell('journal')} aria-label={t("Toggle story journal")} aria-expanded={shell.journal}><BookOpen size={17} /></button>}
               <button onClick={() => toggleShell('header')} aria-label={t("Toggle header")} aria-expanded={shell.header}><ChevronDown size={17} /></button>
-              {/* Character voice on/off in one tap, header open or not. */}
-              <VoiceToggle />
             </div>
           )}
 
@@ -3315,6 +3333,7 @@ export function App() {
             style={bagDrag.style}
           >
             <button ref={bagButtonRef} className="prototype-bag-toggle" {...bagDrag.handlers} onClick={() => { if (!bagDrag.consumeDrag()) toggleBag(); }} title={t('Drag to move')} aria-label={t(bagOpen ? "Close belongings" : "Open belongings")} aria-expanded={bagOpen} aria-controls="bag-panel"><Backpack size={19} /><span>{handItems.length}</span></button>
+            {chromeLabels && !bagOpen && <span className="chrome-label chrome-label--bag" data-testid="bag-label" aria-hidden="true">{t('Items')}</span>}
           </div>
           {bagOpen && nookChar === null && (
             <div id="bag-panel" className="prototype-bag-content prototype-chrome" role="region" aria-label={t("Belongings")}>
@@ -3338,9 +3357,9 @@ export function App() {
             </div>
           )}
 
-          <button className="prototype-player-orb prototype-chrome" hidden={nookChar !== null} aria-hidden={nookChar !== null} style={playerAvatar ? { backgroundImage: `url("${withBase(playerAvatar)}")`, backgroundSize: 'cover', backgroundPosition: 'center 25%' } : undefined} onClick={() => setProfileOpen((open) => !open)} aria-label={t("Open player profile")} aria-expanded={profileOpen}>{!playerAvatar && <UserRound size={25} />}<span className="prototype-player-label"><small>{t("YOU")}</small>{playerRole}</span></button>
-          {/* 「状态」「技能」 on the player's own avatar: always in sight, one press to the panel. */}
-          {!nookChar && !launcherOpen && quickFor('player', 'player')}
+          <button className="prototype-player-orb prototype-chrome" hidden={nookChar !== null} aria-hidden={nookChar !== null} style={playerAvatar ? { backgroundImage: `url("${withBase(playerAvatar)}")`, backgroundSize: 'cover', backgroundPosition: 'center 25%' } : undefined} onClick={() => setProfileOpen((open) => !open)} aria-label={t("Open player profile")} aria-expanded={profileOpen}>{!playerAvatar && <UserRound size={25} />}<span className="prototype-player-label"><small>{t("YOU")}</small>{playerRole}</span>{chromeLabels && !profileOpen && <span className="chrome-label chrome-label--orb" data-testid="orb-label" aria-hidden="true">{t('Status')}</span>}</button>
+          {/* 「状态」「技能」 for the player are tabs of the panel the avatar opens
+              the companions keep theirs in the rail. */}
           {quickOpen && !nookChar && !launcherOpen && (
             <AvatarSheetPanel
               who={quickOpen.who}
@@ -3539,7 +3558,7 @@ export function App() {
               stayOnStage={dockStaysOnStage}
               /* Someone answered them — the guide's first move, whether or not
                  this save had a first act to answer. */
-              onCharacterAnswered={() => { markGuide('speak'); characterAnswerSettled(); experienceAnswered(); }}
+              onCharacterAnswered={() => { markGuide('speak'); labelBeat(); characterAnswerSettled(); experienceAnswered(); }}
             />
           ) : (
           <CharacterRail
@@ -3602,44 +3621,42 @@ export function App() {
 
           {companion && (
             <WriterTrayFab
-              beside={streamOn ? ({ onSlip, closeSheet }) => (
-                <NowPanel
-                  open={nowOpen}
-                  onOpenChange={(next) => { if (next) closeSheet(); openNow(next); }}
-                  picks={picks}
-                  freshCount={nowFresh}
-                  note={nowNote}
-                  faces={faces}
-                  onSlip={onSlip}
-                  onLine={(to, line) => sayTo(to, line)}
-                  ask={askWriter}
-                  onAsk={askWriterForHint}
-                  focus={focusCoordinator}
-                >
+              // 「现在可以做」: the ✦ card's picks, list and hint request, inside the ✎ sheet.
+              now={streamOn ? {
+                picks,
+                note: nowNote,
+                onLine: (to, line) => { markGuide('options'); sayTo(to, line); },
+                ask: askWriter,
+                onAsk: askWriterForHint,
+                listOpen: nowListOpen,
+                onListOpenChange: setNowListOpen,
+                listCount: nowListCount,
+                list: (
             <ChoiceRail
               variant="drawer"
-              cards={readme ? [readme, ...canvasItems] : canvasItems}
+              cards={nowListCards}
               projection={`layer:${layer}`}
               focus={focusCoordinator}
               /* Any option that resolves is the guide's second move: the player
-                 has found the column and used it. All three
+                 has found the list and used it. All three
                  outcomes count — writer prompt, gate, character. */
-              onChoice={(prompt) => { markGuide('options'); setNowOpen(false); runEntityAction(prompt); }}
-              onEnterGate={(target) => { markGuide('options'); setNowOpen(false); void enterGate(target, 'choice-rail'); }}
-              onOpenCharacter={(id) => { markGuide('options'); setNowOpen(false); void meetCharacter(id); }}
-              /* The world's own map, at the foot of the column: the layers it
+              onChoice={(prompt) => { markGuide('options'); closeWriterSheet(); runEntityAction(prompt); }}
+              onEnterGate={(target) => { markGuide('options'); closeWriterSheet(); void enterGate(target, 'choice-rail'); }}
+              onOpenCharacter={(id) => { markGuide('options'); closeWriterSheet(); void meetCharacter(id); }}
+              /* The world's own map, at the foot of the list: the layers it
                  declares, where the player is, and one click to any of them. */
               layers={manifest?.layers}
               currentLayer={layer}
               isDone={optionIsDone}
               onEnterLayer={(target) => {
                 markGuide('options');
-                setNowOpen(false);
+                closeWriterSheet();
                 void enterLayer(target).then(applyFollowFailures);
               }}
             />
-                </NowPanel>
-              ) : undefined}
+                ),
+              } : undefined}
+              label={chromeLabels ? t('Write something') : null}
               cards={routeCards}
               projection={`layer:${layer}`}
               onChoice={(prompt) => { runEntityAction(prompt); }}
@@ -3648,6 +3665,8 @@ export function App() {
               onWriterLine={(text) => { void submitWriterText(text); }}
               slips={writerSlips}
               onSlipUsed={(slip) => {
+                // A pick from the sheet is the guide's 「选项」 move too: that step points at the ✎ now.
+                markGuide('options');
                 spendLine(slip.key);
                 // A slip that is not a line for the writer (an option, a door) is still the player's move: in the
                 // stream as theirs. A line for the writer is recorded by `submitWriterText` itself.

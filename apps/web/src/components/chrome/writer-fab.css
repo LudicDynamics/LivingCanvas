@@ -213,8 +213,7 @@
 
 /* ── The writer's tray ──────────────────────────────
    At rest: the ✎ turns ink (水墨) and wears a small mark with the count — felt, never in the way.
-   Hover / keyboard focus previews at most three slips above it, one line each, ≤280px wide (§8.3);
-   nothing opens by itself — new slips make the ink pulse once. No overlay. */
+   Nothing opens by itself — new slips make the ink pulse once; a press opens the sheet. No overlay. */
 
 .writer-fab[data-has-slips='true'] .writer-fab__button {
   background:
@@ -249,45 +248,6 @@
 @keyframes writer-ink-bloom {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ux-color-ink) 42%, transparent); }
   100% { box-shadow: 0 0 0 16px color-mix(in srgb, var(--ux-color-ink) 0%, transparent); }
-}
-
-.writer-tray {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  /* The padding is the bridge: the pointer crosses it from the ✎ to the slips without losing the hover. */
-  padding-bottom: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  width: max-content;
-  max-width: min(280px, calc(100vw - 32px));
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(6px);
-  pointer-events: none;
-  transition: opacity var(--ux-motion-fast) var(--ux-motion-ink),
-    transform var(--ux-motion-fast) var(--ux-motion-ink),
-    visibility 0s linear var(--ux-motion-fast);
-}
-
-@media (hover: hover) {
-  .writer-fab:hover .writer-tray {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    pointer-events: auto;
-    transition-delay: 0s;
-  }
-}
-
-.writer-fab:has(:focus-visible) .writer-tray {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  pointer-events: auto;
-  transition-delay: 0s;
 }
 
 .writer-slips {
@@ -356,30 +316,6 @@
 }
 .writer-slip__by img { width: 100%; height: 100%; object-fit: cover; }
 
-.writer-slip--more {
-  border-left-style: dashed;
-  font: 12px/1.2 var(--ux-font-ui);
-  color: var(--ux-color-muted);
-  min-height: 30px;
-  box-shadow: none;
-}
-
-/* The writer's margin note (no companion here to say the hint): pencil, italic, not a character's voice. */
-.writer-tray__note {
-  max-width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 4px 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-left: 2px solid var(--ux-color-muted);
-  background: color-mix(in srgb, var(--ux-color-paper) 90%, transparent);
-  color: var(--ux-color-muted);
-  font: italic 14px/1.35 var(--ux-font-hand);
-}
-.writer-tray__note-mark { margin-right: 6px; font-style: normal; }
-
 /* Inside the open sheet the slips sit above the input, full width, and are the one part that scrolls. */
 .writer-fab__sheet > * { flex: none; }
 .writer-fab__sheet .writer-slips {
@@ -393,17 +329,71 @@
 /* A move already made that stays on offer (a door, a talk — the design notes): the ink edge fades, it is not new. */
 .writer-slip[data-used] { border-left-color: var(--ux-color-line); }
 
-/* Separate lanes: wide, the ✎ stands left of the character
-   column (data-clear-companion above), so its preview rises over the canvas, never over the column. Narrow, the
-   column becomes the bottom band and the ✎ is the last cell of its reply row (character-dock.css reserves it) —
-   anything rising from the ✎ would land on the character's words and reply bubbles, so there is no preview there:
-   the ink count says there are moves, a press opens the sheet, which places itself clear of the band. */
+/* No hover preview any more: the ink
+   count says there are moves, a press opens the sheet with 「现在可以做」 at the top. */
 @media (max-width: 1100px) {
-  .writer-fab[data-clear-companion='true'] .writer-tray { display: none; }
   .writer-slip { min-height: 40px; }
+}
+
+/* 「现在可以做」 above the input (NowPanel.tsx): the part that gives way first when the sheet is short. */
+.writer-fab__sheet .now-picks {
+  flex: 0 1 auto;
+  min-height: 48px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* 「全部选项」 unfolded: the sheet may grow, and the list is what scrolls. */
+.writer-fab__sheet[data-list-open='true'] {
+  max-height: min(560px, calc(var(--writer-visual-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 90px));
+}
+.writer-fab__sheet .now-more[data-open='true'] { flex: 0 1 auto; min-height: 96px; overflow: hidden; }
+.writer-fab__sheet .now-more[data-open='true'] .now-card__list { flex: 1 1 auto; max-height: none; }
+
+/* ↺ (the sheet was dragged) now sits in the ⋯ menu, beside the authoring tools. */
+.writer-fab__reset {
+  padding: 5px 10px;
+  border-radius: var(--ux-radius-pill);
+  border: 1px solid var(--ux-color-line);
+  background: var(--ux-color-cream);
+  color: var(--ux-color-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* The ✎ alone on its row (the ✦ beside it went). */
+.writer-fab__buttons {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A short word over a control for a player's first beats (lib/chrome-labels.ts): read once, then gone.
+   Above the control, never beside it — beside, it would land on the next control in the row. */
+.chrome-label {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 2px 8px;
+  border-radius: var(--ux-radius-pill);
+  background: color-mix(in srgb, var(--ux-color-ink) 78%, transparent);
+  color: var(--ux-color-paper);
+  font: 600 11px/1.5 var(--ux-font-ui);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chrome-label--writer { right: 0; }
+.chrome-label--bag { right: 0; }
+.chrome-label--orb { left: 0; font-style: normal; }
+/* The drawer (or, narrow, a dialogue stage) holds the bottom while it is up: the words wait. */
+.airp-prototype[data-stream-open='true'] .chrome-label--orb,
+.airp-prototype[data-stream-open='true'] .chrome-label--bag { display: none; }
+@media (max-width: 1100px) {
+  .airp-prototype[data-stage-on='true'] .chrome-label--orb,
+  .airp-prototype[data-stage-on='true'] .chrome-label--bag { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .writer-fab__button[data-fresh='true'] { animation: none; }
-  .writer-tray, .writer-slip { transition: none; }
+  .writer-slip { transition: none; }
 }

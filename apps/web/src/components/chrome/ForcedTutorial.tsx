@@ -247,8 +247,8 @@ export function ForcedTutorial({ snapshot, onPrefillWriter, writerSubmitPending 
     return () => window.cancelAnimationFrame(frame);
   }, [selectorKey, chalk]);
 
-  // The last step can fall back to a place listed in the drawer's 「选项」 page: with no
-  // gate on screen, pull the drawer up on that page once, then point at the place there.
+  // The last step can fall back to a place in the layer's whole list: with no gate on screen,
+  // ask for that list once — App opens the ✎ sheet with 「全部选项」 unfolded — then point at the place there.
   const drawerAsked = useRef<string | null>(null);
   useEffect(() => {
     if (state.step !== 'enter' || rect !== null || drawerAsked.current === state.step) return;

@@ -2873,11 +2873,6 @@
     "ja": "スキャンして参加",
     "ko": "스캔해서 참여"
   },
-  "Everything you can do here is in this column.": {
-    "zh-CN": "这一列就是现在能做的事。",
-    "ja": "いまできることは、この列に全部あります。",
-    "ko": "지금 할 수 있는 일은 모두 이 열에 있어요."
-  },
   "This one opens the next scene.": {
     "zh-CN": "点这里可以去到下一个场景。",
     "ja": "これを押すと次の場面へ行けます。",
@@ -6385,11 +6380,6 @@
     "ja": "招待キャンペーンは一時停止中です。",
     "ko": "초대 이벤트가 일시 중지됐어요."
   },
-  "Character sheet": {
-    "zh-CN": "角色卡",
-    "ja": "キャラクターシート",
-    "ko": "캐릭터 시트"
-  },
   "Skills": {
     "zh-CN": "技能",
     "ja": "技能",
@@ -8807,11 +8797,6 @@
     "ja": "{name}の提案",
     "ko": "{name}의 제안"
   },
-  "All moves · {count}": {
-    "zh-CN": "全部 · {count}",
-    "ja": "すべて · {count}",
-    "ko": "전체 · {count}"
-  },
   "{count} moves for the writer": {
     "zh-CN": "{count} 个可以交给作家的行动",
     "ja": "作家に頼める行動が {count} 件",
@@ -9047,35 +9032,15 @@
     "ja": "起動中",
     "ko": "시작 중"
   },
-  "What can I do now?": {
-    "zh-CN": "现在能做什么？",
-    "ja": "いま何ができる？",
-    "ko": "지금 뭘 할 수 있지?"
-  },
-  "Suggested": {
-    "zh-CN": "推荐",
-    "ja": "おすすめ",
-    "ko": "추천"
-  },
   "✎ Writer": {
     "zh-CN": "✎ 作家",
     "ja": "✎ 作家",
     "ko": "✎ 작가"
   },
-  "Nothing suggested right now — the list below has everything on this layer.": {
-    "zh-CN": "现在没有特别推荐——下面是这一层能做的全部事情。",
-    "ja": "いまは特におすすめはありません。下にこの場所でできることがすべてあります。",
-    "ko": "지금은 특별한 추천이 없어요. 아래에 이곳에서 할 수 있는 모든 것이 있어요."
-  },
   "Everything here": {
     "zh-CN": "这里还能做",
     "ja": "ここでできること",
     "ko": "여기서 할 수 있는 것"
-  },
-  "Still stuck? Ask the writer for a hint": {
-    "zh-CN": "还是不知道？问作家要一条提示",
-    "ja": "まだ迷う？作家にヒントを頼む",
-    "ko": "그래도 모르겠다면? 작가에게 힌트 요청"
   },
   "The writer leaves one hint note; it counts as a writer turn.": {
     "zh-CN": "作家会写一张提示便签，算一次作家回合。",
@@ -9086,5 +9051,45 @@
     "zh-CN": "✦ 给我一条提示：现在能做什么？",
     "ja": "✦ ヒントをください：いま何ができる？",
     "ko": "✦ 힌트 주세요: 지금 뭘 할 수 있지?"
+  },
+  "You can do now": {
+    "zh-CN": "现在可以做",
+    "ja": "いまできること",
+    "ko": "지금 할 수 있는 일"
+  },
+  "Tell the writer what you do, or pick one below.": {
+    "zh-CN": "写下你想做的，或者点下面一条。",
+    "ja": "やりたいことを作家に書くか、下から一つ選んで。",
+    "ko": "하고 싶은 걸 작가에게 적거나, 아래에서 하나 골라요."
+  },
+  "Tell the writer what you do next.": {
+    "zh-CN": "写下你接下来想做的。",
+    "ja": "次にやりたいことを作家に書いて。",
+    "ko": "다음에 하고 싶은 걸 작가에게 적어요."
+  },
+  "All options · {count}": {
+    "zh-CN": "全部选项 · {count}",
+    "ja": "すべての選択肢 · {count}",
+    "ko": "모든 선택지 · {count}"
+  },
+  "New suggestions": {
+    "zh-CN": "换一批",
+    "ja": "別の提案",
+    "ko": "다른 제안"
+  },
+  "Write something": {
+    "zh-CN": "写点什么",
+    "ja": "何か書く",
+    "ko": "뭔가 쓰기"
+  },
+  "Items": {
+    "zh-CN": "物品",
+    "ja": "持ち物",
+    "ko": "물건"
+  },
+  "Not sure what to do? Press ✎ — what you can do now is listed there.": {
+    "zh-CN": "不知道做什么？点 ✎，现在能做的事都在里面。",
+    "ja": "何をすればいいか迷ったら ✎ を。いまできることが並んでいます。",
+    "ko": "뭘 할지 모르겠다면 ✎ 를 눌러요. 지금 할 수 있는 일이 거기 있어요."
   }
 }

@@ -174,7 +174,7 @@ test('App wiring: guest entry and its fallbacks (§9.5): always the prologue, th
 
 test('App wiring: turns end by command, the ending gives two choices, and done is written', async () => {
   const app = await src('../src/App.tsx');
-  assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); characterAnswerSettled\(\); experienceAnswered\(\); (?:releaseTray\(\); )?\}\}/);
+  assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); (?:labelBeat\(\); )?characterAnswerSettled\(\); experienceAnswered\(\); (?:releaseTray\(\); )?\}\}/);
   assert.match(app, /const experienceAnswered = \(\) => \{\s*if \(!experienceTurnEnd\) return;[\s\S]*?airpGateway\.turnEnd\(\)/);
   // A world with a hint table beats through the coalescer instead: one call per beat, not two.
   assert.match(app, /if \(worldExperienceOf\(current\)\?\.turnEnd && !worldTickOf\(current\)(?: && \(current as \{ hints\?: unknown \} \| null\)\?\.hints !== true)?\) void airpGateway\.turnEnd\(\)/, 'a writer turn ends a turn too');

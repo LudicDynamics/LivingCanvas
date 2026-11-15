@@ -57,7 +57,8 @@ test('no HUD: the sheet opens from the player panel and folds inside the charact
   assert.match(app, /sheets=\{worldSheets\}/);
   assert.match(app, /sheet=\{worldSheets\.characters\[activeCharacter\.id\] \?\? null\}/);
   assert.match(panels, /data-testid="open-character-sheet"/);
-  assert.match(panels, /sheetOpen && sheets\?\.rules/, 'the sheet renders only after the button');
+  assert.match(panels, /sheetOpen && sheets\?\.rules/, 'the sheet renders only after the 「技能」 tab');
+  assert.match(panels, /const sheetOpen = tab === 'skills';/);
   assert.match(modal, /<details className="identity-sheet"/, 'folded until asked');
   assert.doesNotMatch(modal, /<details className="identity-sheet"[^>]*\bopen\b/);
   assert.match(sheet, /fetch\('\/api\/skill-check'/);

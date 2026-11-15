@@ -507,10 +507,11 @@
   .prototype-belongings {
     right: max(16px, calc(env(safe-area-inset-right) + 8px));
     bottom: max(20px, calc(env(safe-area-inset-bottom) + 16px));
-    margin-right: 52px;
+    /* Clear of the ✎ (56px at right 12px, writer-fab.css) with a 10px gap: 52px left the two edge to edge. */
+    margin-right: 62px;
   }
 
-  .prototype-belongings[data-clear-companion='true'] { margin-right: 52px; }
+  .prototype-belongings[data-clear-companion='true'] { margin-right: 62px; }
   .prototype-bag-toggle { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 }
 

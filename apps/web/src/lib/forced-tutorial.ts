@@ -478,7 +478,7 @@ export function tutorialTarget(state: TutorialState): string | null {
       : null;
     case 'enter': return '[data-tutorial="gate"], [data-guide-target="enter"]';
     case 'writer': return '[data-tutorial="writer"], [data-guide-target="writer"]';
-    case 'writer-send': return state.pickOption ? '.writer-slips' : '[data-tutorial="writer-send"]';
+    case 'writer-send': return state.pickOption ? '.writer-now__picks, .writer-slips' : '[data-tutorial="writer-send"]';
     // The card on the canvas, or its pin on the picture map (map-first worlds have no `[data-path]` cards).
     case 'new-item':
     case 'found': return state.newItem ? cardOrPin(state.newItem) : null;

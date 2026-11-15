@@ -43,7 +43,8 @@ test('the four steps are the four moves, in the order a player meets them', () =
   assert.deepEqual([...GUIDE_STEPS], ['speak', 'options', 'enter', 'writer']);
   for (const step of GUIDE_STEPS) {
     assert.ok(isGuideStep(step));
-    assert.equal(guideSelector(step), `[data-guide-target="${step}"]`);
+    // 「选项」 points at the ✎: its sheet lists what you can do now.
+    assert.equal(guideSelector(step), `[data-guide-target="${step === 'options' ? 'writer' : step}"]`);
     // Every sentence goes through `t()`, so it must exist in both locales.
     const key = GUIDE_LINES[step];
     assert.ok(key, `${step} needs a sentence`);
@@ -124,9 +125,11 @@ test('each step is cleared by its OWN real event, wired where that event happens
   assert.match(dock, /if \(awaitingAnswer && was !== 'idle' && dialogue\.phase === 'idle'\) onAnsweredRef\.current\?\.\(\);/);
   assert.match(dock, /if \(was !== 'idle' && dialogue\.phase === 'idle'\) onCharacterAnsweredRef\.current\?\.\(\);/);
   // The same edge also ends the answer as a performance (lib/stage-performance, forced tutorial pacing).
-  assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); characterAnswerSettled\(\); (?:experienceAnswered\(\); )?(?:releaseTray\(\); )?\}\}/);
-  // options — a resolved rail choice, in all three of its outcomes.
-  assert.match(app, /onChoice=\{\(prompt\) => \{ markGuide\('options'\); setNowOpen\(false\); runEntityAction\(prompt\); \}\}/);
+  assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); (?:labelBeat\(\); )?characterAnswerSettled\(\); (?:experienceAnswered\(\); )?(?:releaseTray\(\); )?\}\}/);
+  // options — a resolved choice from the ✎ sheet's list, in all three of its outcomes, or one of its picks.
+  assert.match(app, /onChoice=\{\(prompt\) => \{ markGuide\('options'\); closeWriterSheet\(\); runEntityAction\(prompt\); \}\}/);
+  assert.match(app, /onSlipUsed=\{\(slip\) => \{[\s\S]{0,200}markGuide\('options'\);/);
+  assert.match(app, /onLine: \(to, line\) => \{ markGuide\('options'\); sayTo\(to, line\); \}/);
   assert.match(app, /onEnterGate=\{\(target\) => \{ markGuide\('options'\);/);
   assert.match(app, /onOpenCharacter=\{\(id\) => \{ markGuide\('options'\);/);
   // enter — standing on a layer that is not the world's entry. Loading the

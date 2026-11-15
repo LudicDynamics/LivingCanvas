@@ -4,7 +4,9 @@ import { useWriterState } from '../../lib/writer-state.js';
 import { WriterBar, type WriterBarProps } from './WriterBar.js';
 import type { FocusCoordinator, FocusSurfaceLease } from '../../lib/focus-coordinator.js';
 import { useFloatingPanel, type ObstacleSpec } from '../../lib/use-floating-panel.js';
-import { TRAY_PEEK, type WriterSlip } from '../../lib/option-routing.js';
+import type { WriterSlip } from '../../lib/option-routing.js';
+import type { AskWriterState, NowPick } from '../../lib/now-model.js';
+import { NowMore, NowPicks } from './NowPanel.js';
 import { withBase } from '../../lib/base-path.js';
 import './writer-fab.css';
 
@@ -87,9 +89,8 @@ export interface WriterFabProps {
   clearCompanion?: boolean;
   /**
    * The writer's side of the options: moves as paper slips. At rest the ✎ wears an ink
-   * mark with their count, which pulses once when new slips (or a margin note) arrive — the preview never opens by
-   * itself; hovering (or focusing) the ✎ previews at most three, one line each; pressing it opens the sheet with
-   * the slips above the input.
+   * mark with their count, which pulses once when new slips (or a margin note) arrive — nothing opens by itself;
+   * pressing it opens the sheet with the slips (as 「现在可以做」 picks when `now` is given) above the input.
    */
   slips?: readonly WriterSlip[];
   onSlip?(slip: WriterSlip): void;
@@ -100,25 +101,41 @@ export interface WriterFabProps {
   /** An authoring tool is armed (God Hand, chalk editing): presses on the canvas are its work, not "outside". */
   holdOpen?: boolean;
   /**
-   * Drawn left of the ✎, on the same row. Gets the tray's own slip path, so a
-   * move picked there travels exactly like one picked from the tray, and a way to close the sheet.
+   * 「现在可以做」: the sheet shows, top to bottom, one hint
+   * line and up to three picks, the input, then 「全部选项 · N」 (the layer's whole list, `list`) and 「↻ 换一批」 (ask
+   * the writer for a hint). A slip picked here travels the tray's own slip path.
    */
-  beside?(api: { onSlip(slip: WriterSlip): void; closeSheet(): void }): React.ReactNode;
+  now?: WriterNow;
+  /** A short word beside the ✎ for a player's first beats (lib/chrome-labels.ts). */
+  label?: string | null;
+}
+
+export interface WriterNow {
+  picks: readonly NowPick[];
+  note?: { by: string; text: string } | null;
+  onLine(to: string, line: { key: string; say: string }): void;
+  ask: AskWriterState;
+  onAsk(): void;
+  /** The layer's whole list (ChoiceRail). */
+  list?: React.ReactNode;
+  /** Options in `list` (the slips the picks left out are added here). */
+  listCount: number;
+  /** The whole list is unfolded (App opens it for a guide / tutorial step that points at an option). */
+  listOpen: boolean;
+  onListOpenChange(open: boolean): void;
 }
 
 /** How long the ink mark blooms when new slips arrive. */
 export const SLIP_BLOOM_MS = 2400;
 
-function SlipList({ slips, faces, onSlip, max, onMore, testId }: {
+function SlipList({ slips, faces, onSlip, testId }: {
   slips: readonly WriterSlip[];
   faces?: WriterFabProps['faces'];
   onSlip?(slip: WriterSlip): void;
-  max: number;
-  onMore?(): void;
   testId: string;
 }): React.ReactElement {
   const { t } = useLocale();
-  const shown = slips.slice(0, max);
+  const shown = slips;
   return (
     <div className="writer-slips" role="group" aria-label={t('Moves for the writer')} data-testid={testId}>
       {shown.map((slip) => {
@@ -135,9 +152,6 @@ function SlipList({ slips, faces, onSlip, max, onMore, testId }: {
           </button>
         );
       })}
-      {onMore && slips.length > max && (
-        <button type="button" className="writer-slip writer-slip--more" onClick={onMore}>{t('All moves · {count}', { count: slips.length })}</button>
-      )}
     </div>
   );
 }
@@ -159,7 +173,8 @@ export function WriterFab({
   faces,
   note = null,
   holdOpen = false,
-  beside,
+  now,
+  label = null,
 }: WriterFabProps): React.ReactElement {
   const { t } = useLocale();
   const writer = useWriterState();
@@ -231,7 +246,7 @@ export function WriterFab({
     anchorRef: buttonRef,
     obstacles,
     storageKey: 'airp.writer-sheet.position',
-    layoutKey: toolsOpen,
+    layoutKey: `${toolsOpen}|${now?.listOpen ? 1 : 0}`,
   });
   const railLimitRef = useRef(onRailLimit);
   railLimitRef.current = onRailLimit;
@@ -269,6 +284,27 @@ export function WriterFab({
     onSlip?.(slip);
     if (open) requestClose();
   };
+  const sayLine = (to: string, line: { key: string; say: string }): void => {
+    now?.onLine(to, line);
+    if (open) requestClose();
+  };
+
+  // `?` (outside a text field) toggles the sheet — the key the ✦ card used to answer to.
+  const openRef = useRef(open);
+  openRef.current = open;
+  const hasNow = Boolean(now);
+  useEffect(() => {
+    if (!hasNow) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '?' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const el = event.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      event.preventDefault();
+      openChangeRef.current(!openRef.current);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hasNow]);
 
   // New slips (a key not seen before) or a new margin note make the ink mark pulse once — never on the ones already
   // there, and never by opening anything.
@@ -287,7 +323,17 @@ export function WriterFab({
     const timer = window.setTimeout(() => setFresh(false), SLIP_BLOOM_MS);
     return () => window.clearTimeout(timer);
   }, [slipKeys]);
-  const hasTray = slips.length > 0 || note !== null;
+  // The full list: the slips the three picks left out first (the sheet used to list every slip), then the layer's list.
+  const picked = new Set((now?.picks ?? []).flatMap((pick) => (pick.kind === 'slip' ? [pick.slip.key] : [])));
+  const restSlips = now ? slips.filter((slip) => !picked.has(slip.key)) : [];
+  const fullList = now && (restSlips.length > 0 || now.list)
+    ? (
+      <>
+        {restSlips.length > 0 && <SlipList slips={restSlips} faces={faces} onSlip={takeSlip} testId="writer-sheet-slips" />}
+        {now.list}
+      </>
+    )
+    : null;
 
   return (
     <div
@@ -306,6 +352,7 @@ export function WriterFab({
           data-testid="writer-sheet"
           data-slot={floating.placement?.slot}
           data-compact={floating.compact ? 'true' : undefined}
+          data-list-open={now?.listOpen ? 'true' : undefined}
           style={floating.style}
         >
           <div className="writer-fab__sheet-head" {...floating.handleProps} title={t('Drag to move')}>
@@ -314,19 +361,34 @@ export function WriterFab({
             <span className="writer-fab__status" aria-live="polite">
               {writing ? t('The writer is writing…') : t('The writer is listening')}
             </span>
+            {/* The head keeps ⋯ and × only: ↺ lives in the ⋯ menu, stop and retry
+                show under the input only while they apply. */}
             <span className="writer-fab__head-actions">
-              {tools && (
+              {(tools || floating.moved) && (
                 <button type="button" className="writer-fab__icon" data-testid="writer-tools-toggle" aria-expanded={toolsOpen} aria-label={t('More tools')} title={t('More tools')} onClick={() => setToolsOpen(v => !v)}>⋯</button>
-              )}
-              {floating.moved && (
-                <button type="button" className="writer-fab__icon" data-testid="writer-sheet-reset" aria-label={t('Reset position')} title={t('Reset position')} onClick={floating.reset}>↺</button>
               )}
               <button type="button" className="writer-fab__icon" data-testid="writer-sheet-close" aria-label={t('Close')} title={t('Close')} onClick={requestClose}>×</button>
             </span>
           </div>
-          {slips.length > 0 && <SlipList slips={slips} faces={faces} onSlip={takeSlip} max={slips.length} testId="writer-sheet-slips" />}
+          {now
+            ? <NowPicks picks={now.picks} note={now.note} faces={faces} onSlip={takeSlip} onLine={sayLine} />
+            : slips.length > 0 && <SlipList slips={slips} faces={faces} onSlip={takeSlip} testId="writer-sheet-slips" />}
           <WriterBar {...bar} embedded />
-          {showTools && <div className="writer-fab__tools" data-testid="writer-tools">{tools}</div>}
+          {now && (
+            <NowMore open={now.listOpen} onOpenChange={now.onListOpenChange} count={now.listCount + restSlips.length} ask={now.ask} onAsk={now.onAsk}>
+              {fullList}
+            </NowMore>
+          )}
+          {(showTools || (toolsOpen && floating.moved)) && (
+            <div className="writer-fab__tools" data-testid="writer-tools">
+              {showTools && tools}
+              {floating.moved && (
+                <button type="button" className="writer-fab__reset" data-testid="writer-sheet-reset" aria-label={t('Reset position')} title={t('Reset position')} onClick={floating.reset}>
+                  <span aria-hidden="true">↺ </span>{t('Reset position')}
+                </button>
+              )}
+            </div>
+          )}
           {onStop && writing && (
             <button
               type="button"
@@ -346,22 +408,8 @@ export function WriterFab({
         </div>
       )}
 
-      {/* The preview tray: always in the DOM while there is something to show, revealed by
-          CSS on hover / focus-within only — a press inside it never moves the layout under the cursor. A margin note
-          takes one of the three lines. */}
-      {!open && hasTray && (
-        <div className="writer-tray" data-testid="writer-tray">
-          {note && (
-            <p className="writer-tray__note" data-testid="writer-note" data-hint={note.id} title={note.text}>
-              <span className="writer-tray__note-mark" aria-hidden="true">✎</span>{note.text}
-            </p>
-          )}
-          {slips.length > 0 && <SlipList slips={slips} faces={faces} onSlip={onSlip} max={note ? TRAY_PEEK - 1 : TRAY_PEEK} onMore={() => onOpenChange(true)} testId="writer-tray-slips" />}
-        </div>
-      )}
-
       <div className="writer-fab__buttons">
-      {beside?.({ onSlip: (slip) => onSlip?.(slip), closeSheet: () => { if (open) onOpenChange(false); } })}
+      {label && !open && <span className="chrome-label chrome-label--writer" data-testid="writer-label" aria-hidden="true">{label}</span>}
       <button
         ref={buttonRef}
         type="button"

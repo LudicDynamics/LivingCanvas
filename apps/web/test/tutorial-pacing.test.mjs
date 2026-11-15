@@ -245,7 +245,7 @@ test('a finished tutorial is not re-armed by a late greeting in the same world e
 
 test('a message to a character starts a performance; its answer (or closing them) ends it', () => {
   assert.match(app, /const countTutorialSend = useCallback\(\(\) => \{\s*setTutorialSent\(count => count \+ 1\);\s*characterAnswerStarted\(\);/);
-  assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); characterAnswerSettled\(\); (?:experienceAnswered\(\); )?(?:releaseTray\(\); )?\}\}/);
+  assert.match(app, /onCharacterAnswered=\{\(\) => \{ markGuide\('speak'\); (?:labelBeat\(\); )?characterAnswerSettled\(\); (?:experienceAnswered\(\); )?(?:releaseTray\(\); )?\}\}/);
   assert.match(app, /frameQueue\.clear\('close'\);\s*\/\/[^\n]*\n\s*characterAnswerSettled\(\);/);
 });
 

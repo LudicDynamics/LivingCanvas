@@ -7,8 +7,7 @@
  * A DeepSeek pick (the default, a saved pick, a world's hint) becomes `narration` there. The server's small state-like
  * jobs (suggestions, the tick, chat summaries, the workshop) keep deepseek-v4-flash.
  *
- * `narration` is for Worldlines' own sign-ins only: a personal access token (AIRP_AI_KEY) is refused it, so a host
- * on a PAT keeps deepseek-v4-flash. An own DeepSeek key (DEEPSEEK_API_KEY on this computer) keeps DeepSeek: the call
+ * A personal access token (AIRP_AI_KEY) narrates with `narration` too, billed to its API wallet. An own DeepSeek key (DEEPSEEK_API_KEY on this computer) keeps DeepSeek: the call
  * never touches the service. In the browser build 「使用本机密钥」 replaces the model with the player's own anyway
  * (apps/browser-runtime local-key.ts).
  */
@@ -16,9 +15,9 @@ import { readAiGateway } from '../ai-gateway.js';
 
 export const NARRATION_MODEL = 'narration';
 
-/** Does a narrative call go through the Worldlines AI service on a Worldlines sign-in (the browser build / a configured service without a PAT, or signed in / a trial guest without an own DeepSeek key)? */
+/** Does a narrative call go through the Worldlines AI service (the browser build / a configured service incl. a PAT, or signed in / a trial guest without an own DeepSeek key)? */
 export function narrationViaService(env: NodeJS.ProcessEnv = process.env): boolean {
-  if ((env.AIRP_AI_BASE ?? '').trim()) return !(env.AIRP_AI_KEY ?? '').trim();
+  if ((env.AIRP_AI_BASE ?? '').trim()) return true;
   if ((env.DEEPSEEK_API_KEY ?? '').trim()) return false;
   return Boolean(readAiGateway(env, { guest: true }));
 }

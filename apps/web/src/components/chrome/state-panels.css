@@ -29,6 +29,20 @@
   border: 1px solid var(--ux-color-line);
 }
 .player-panel__section { margin-top: 4px; }
+.player-panel__tabs { display: flex; gap: 4px; margin: 8px 0 2px; border-bottom: 1px solid var(--ux-color-line); }
+.player-panel__tab {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--ux-color-muted);
+  font: 600 12px var(--ux-font-ui);
+  cursor: pointer;
+}
+.player-panel__tab[aria-selected='true'] { color: var(--ux-color-ink); border-bottom-color: var(--ux-color-rust); }
+@media (max-width: 1100px) { .player-panel__tab { min-height: 40px; } }
 .player-panel .state-lines { color: var(--ux-color-ink); }
 .player-panel__bag {
   margin-top: 10px;

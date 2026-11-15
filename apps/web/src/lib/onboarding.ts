@@ -13,7 +13,7 @@
  * undiscovered, and the move that clears it is the move itself:
  *
  *   speak   — the companion's answer lands
- *   options — a choice on the left rail resolves
+ *   options — a pick or an option from the ✎ sheet's 「现在可以做」 / 「全部选项」 resolves
  *   enter   — the player reaches a layer that is not the world's entry
  *   writer  — a writer turn is accepted
  *
@@ -67,7 +67,8 @@ export const GUIDE_TARGET_ATTR = 'data-guide-target';
  * does, so the FAB carries one attribute and the two lists share the target.
  */
 export const GUIDE_TARGET_OF: Record<AnyGuideStep, string> = {
-  speak: 'speak', options: 'options', enter: 'enter', writer: 'writer',
+  // `options` points at the ✎ too: what you can do now is listed in its sheet.
+  speak: 'speak', options: 'writer', enter: 'enter', writer: 'writer',
   build: 'writer', god: 'god', home: 'home',
   beyond: 'writer',
 };
@@ -79,7 +80,7 @@ export function guideSelector(step: AnyGuideStep): string {
 /** The one sentence each step says. i18n keys, resolved with `t()` at render. */
 export const GUIDE_LINES: Record<AnyGuideStep, string> = {
   speak: 'Say something back — that is how it starts.',
-  options: 'Everything you can do here is in this column.',
+  options: 'Not sure what to do? Press ✎ — what you can do now is listed there.',
   enter: 'This one opens the next scene.',
   writer: 'To change the scene itself, ask the writer.',
   build: 'This world is blank. Tell the writer what it is — its places, its people — and it will build them.',

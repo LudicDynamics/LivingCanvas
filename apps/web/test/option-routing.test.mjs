@@ -196,29 +196,25 @@ test('view per layer (D8): the player\'s switch here > the layer\'s view > as is
   assert.equal(vm.layerViewKey('save-1', 'world/sleeper'), 'airp.view:save-1:world/sleeper');
 });
 
-test('the writer\'s tray: an ink ✎ with a count at rest (pulses once), a ≤3-line preview on hover / keyboard focus only, the slips inside the opened sheet', async () => {
+test('the writer\'s tray: an ink ✎ with a count at rest (pulses once), no hover preview, the picks inside the opened sheet', async () => {
   const fab = await src('../src/components/chrome/WriterFab.tsx');
   assert.match(fab, /data-has-slips=\{slips\.length > 0 \? 'true' : undefined\}/);
-  //: nothing pins the preview open — not a scene's first look, not a note.
+  //: nothing pins the preview open — and since 11-15 there is no preview at all:
+  // the ✦ button and the hover tray beside the ✎ went (「按钮有点太多了」).
   assert.doesNotMatch(fab, /data-tray-pinned|pinned\?: boolean/);
-  assert.match(fab, /max=\{note \? TRAY_PEEK - 1 : TRAY_PEEK\}/);
+  assert.doesNotMatch(fab, /writer-tray|TRAY_PEEK/);
   assert.match(fab, /\.\.\.\(note \? \[`note:\$\{note\.id\}`\] : \[\]\)/, 'a new margin note pulses the ink too');
   assert.equal(r.TRAY_PEEK, 3);
   assert.match(fab, /className="writer-fab__count" data-testid="writer-count"/);
   assert.match(fab, /const unused = slips\.filter\(\(s\) => !s\.used\)/, 'the ink counts only moves not made yet');
   assert.match(fab, /unused\.length > 0 && <span className="writer-fab__count"/);
-  assert.match(fab, /testId="writer-sheet-slips"[\s\S]*<WriterBar \{\.\.\.bar\} embedded \/>/, 'the input card is merged under the slips');
+  assert.match(fab, /<NowPicks [^\n]*onSlip=\{takeSlip\}[\s\S]*<WriterBar \{\.\.\.bar\} embedded \/>[\s\S]*<NowMore /, 'picks above the input, the rest under it');
   const css = await src('../src/components/chrome/writer-fab.css');
   assert.match(css, /\.writer-fab\[data-has-slips='true'\] \.writer-fab__button \{/);
-  assert.match(css, /@media \(hover: hover\) \{\s*\.writer-fab:hover \.writer-tray \{/);
-  assert.doesNotMatch(css, /data-tray-pinned/);
-  assert.match(css, /\.writer-fab:has\(:focus-visible\) \.writer-tray \{/);
+  assert.doesNotMatch(css, /data-tray-pinned|\.writer-tray/);
   assert.match(css, /animation: writer-ink-bloom var\(--ux-duration-pulse\) var\(--ux-motion-ink\) 1;/, 'one pulse');
-  assert.match(css, /max-width: min\(280px, calc\(100vw - 32px\)\);/);
   assert.match(css, /width: min\(320px, /);
   assert.match(css, /max-height: min\(360px, /);
-  // Separate lanes: narrow, the ✎ is a cell of the character's reply row — no preview rises over their words.
-  assert.match(css, /@media \(max-width: 1100px\) \{\s*\.writer-fab\[data-clear-companion='true'\] \.writer-tray \{ display: none; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.writer-fab__button\[data-fresh='true'\] \{ animation: none; \}/);
 });
 

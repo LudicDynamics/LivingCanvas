@@ -110,7 +110,7 @@ test('the secondary tools always fold into one ⋯ menu (the sheet is a compact 
   assert.equal(L.isCompactViewport({ w: 390, h: 664 }), true);
   assert.match(fab, /data-testid="writer-tools-toggle"/);
   assert.match(fab, /const showTools = Boolean\(tools\) && toolsOpen;/);
-  assert.match(fab, /\{tools && \(\s*<button type="button" className="writer-fab__icon" data-testid="writer-tools-toggle"/);
+  assert.match(fab, /\{\(tools \|\| floating\.moved\) && \(\s*<button type="button" className="writer-fab__icon" data-testid="writer-tools-toggle"/);
 });
 
 test('a press outside closes the sheet only with an empty draft and no armed tool; sending or a slip closes it too', () => {
@@ -149,6 +149,11 @@ test('the writer tools live in the sheet; the separate floating row is classic-o
 test('the sheet is draggable by its head, remembered per session, with a reset', () => {
   assert.match(fab, /className="writer-fab__sheet-head" \{\.\.\.floating\.handleProps\}/);
   assert.match(fab, /data-testid="writer-sheet-reset"/);
+  // The head keeps ⋯ and × only: ↺ sits inside the ⋯ menu, next to the tools.
+  const head = fab.slice(fab.indexOf('className="writer-fab__head-actions"'), fab.indexOf('data-testid="writer-sheet-close"'));
+  assert.doesNotMatch(head, /writer-sheet-reset/);
+  const menu = fab.slice(fab.indexOf('data-testid="writer-tools"'), fab.indexOf('data-testid="writer-tools"') + 600);
+  assert.match(menu, /data-testid="writer-sheet-reset"/);
   assert.match(hook, /window\.sessionStorage/);
   // the developer handbook: the drag loop writes the element directly, no React state, no layout reads.
   const loop = hook.slice(hook.indexOf('const move = (ev: PointerEvent) => {'), hook.indexOf('const up = () => {'));

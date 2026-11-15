@@ -71,8 +71,14 @@ const quickCss = strip(await read('../src/components/chrome/avatar-quick.css'));
 const dice = await read('../src/components/narrative/DiceRoller.tsx');
 const cue = await read('../src/components/chrome/TutorialCueCard.tsx');
 
-test('the player and every companion with them carry 「状态」「技能」, always visible, one press to one panel', () => {
-  assert.match(app, /\{!nookChar && !launcherOpen && quickFor\('player', 'player'\)\}/);
+test('every companion with the player carries 「状态」「技能」; the player\'s own are tabs of the avatar\'s panel', async () => {
+  //(「按钮有点太多了」): the player's pair left the canvas — one press on the avatar, then the tab.
+  assert.doesNotMatch(app, /quickFor\('player', 'player'\)/);
+  const panels = await read('../src/components/chrome/StatePanels.tsx');
+  assert.match(panels, /role="tab" className="player-panel__tab" data-avatar-state="player"/);
+  assert.match(panels, /role="tab" className="player-panel__tab" data-avatar-skills="player"/);
+  assert.match(panels, /\{states\.length > 0 \? <StateLines states=\{states\} \/> : <p className="avatar-sheet__empty">\{t\('Nothing unusual right now\.'\)\}<\/p>\}/);
+  assert.match(panels, /<InspirationRoll inspiration=\{sheets\.inspiration\}/);
   assert.match(app, /return view && \(view\.following \|\| view\.state === 'in-scene'\) \? quickFor\(id, 'companion'\) : null;/);
   assert.equal(app.match(/quick=\{railQuick\}/g)?.length, 2, 'the dock and the classic rail both');
   assert.match(rail, /\{quick\?\.\(view\.id\)\}/);
@@ -84,8 +90,6 @@ test('the player and every companion with them carry 「状态」「技能」, a
   assert.match(quickCss, /@media \(max-width: 1100px\) \{[^@]*min-height: 32px;[^@]*inset: -4px -2px;/);
   // The player's skills: use a skill, the inspiration roll, who rolls for you. A companion's: read-only, assist marked.
   assert.match(app, /canUse=\{quickOpen\.who === 'player'\}/);
-  assert.match(app, /quickOpen\.who === 'player' && <InspirationRoll inspiration=\{worldSheets\.inspiration\}/);
-  assert.match(app, /quickOpen\.who === 'player' && <CompanionSkills sheets=\{worldSheets\} \/>/);
 });
 
 test('the panel shares the drawer rules: it lowers a drawer / writer, and they close it', () => {

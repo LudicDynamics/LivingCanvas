@@ -23,7 +23,7 @@ test('which way narration goes: the service (browser build / AIRP_AI_BASE) vs an
   assert.equal(narrationViaService({ ...SERVICE, DEEPSEEK_API_KEY: 'sk' }), true, 'the browser build routes every agent to its gateway (local keys swap the model there)');
   assert.equal(narrationViaService(OWN), false);
   assert.equal(narrationViaService({ AIRP_AI_ACCOUNT: '0' }), false, 'not signed in, no key: unchanged');
-  assert.equal(narrationViaService(PAT), false, 'a personal access token is refused narration by the service: deepseek-v4-flash stays');
+  assert.equal(narrationViaService(PAT), true, 'a personal access token narrates with `narration` too (niko 2026-11-15, ai 945c8d9)');
 });
 
 test('a DeepSeek pick becomes narration on the service; other providers and an own key are untouched', () => {
@@ -31,7 +31,7 @@ test('a DeepSeek pick becomes narration on the service; other providers and an o
   assert.equal(narrationModelFor('deepseek', 'deepseek-v4-pro', SERVICE), 'narration', 'a world hint for DeepSeek too');
   assert.equal(narrationModelFor('openai', 'gpt-6-luna', SERVICE), 'gpt-6-luna');
   assert.equal(narrationModelFor('deepseek', 'deepseek-v4-flash', OWN), 'deepseek-v4-flash');
-  assert.equal(narrationModelFor('deepseek', 'deepseek-v4-flash', PAT), 'deepseek-v4-flash');
+  assert.equal(narrationModelFor('deepseek', 'deepseek-v4-flash', PAT), 'narration');
 });
 
 test('the writer and character agents: --model narration on the service, the saved / default DeepSeek pick otherwise', () => {
@@ -59,5 +59,5 @@ test('the writer fast path and the Voice Live brain ask for narration on the ser
   const fast = fs.readFileSync(path.join(here, '../src/engine/writer-fast-path.ts'), 'utf8');
   assert.match(fast, /AIRP_WRITER_FAST_PATH_MODEL\?\.trim\(\) \|\| narrationModelFor\('deepseek', 'deepseek-v4-flash', this\.env\)/);
   const brain = fs.readFileSync(path.join(here, '../src/engine/voice-fast-brain.ts'), 'utf8');
-  assert.match(brain, /preference\.provider === 'deepseek' \? \(g\.account \? NARRATION_MODEL : 'deepseek-v4-flash'\) : preference\.model/);
+  assert.match(brain, /preference\.provider === 'deepseek' \? NARRATION_MODEL : preference\.model/);
 });

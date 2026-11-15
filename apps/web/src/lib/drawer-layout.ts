@@ -116,9 +116,8 @@ export function useBottomStack(on: boolean): void {
 export const AVOID_PANELS = [
   ".message-drawer[data-open='true'] .message-drawer__panel",
   '.writer-fab__sheet',
-  // The ✦ and ✎ row and the open ✦ card: a tip over them hides the buttons it might be about.
+  // The ✎ row: a tip over it hides the button.
   '.writer-fab__buttons',
-  '.now-card',
   '.character-dock__stage',
   '.player-panel',
   '.avatar-sheet',

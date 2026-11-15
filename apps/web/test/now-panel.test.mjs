@@ -1,4 +1,5 @@
-// ✦ 「现在能做什么」: the picks model, the card's render, and its wiring in App.
+// 「现在可以做」: the picks model, the parts' render,
+// and their wiring in WriterFab / App.
 // Run: node --test apps/web/test/now-panel.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -63,9 +64,10 @@ test('asking the writer: why it is greyed out', () => {
   assert.equal(m.askWriterState({ ...base, writerLocked: true }), 'writing');
 });
 
-// ── the card (server render, as card-skeleton-render does) ──
+// ── the parts (server render, as card-skeleton-render does) ──
 
-let NowPanel = null;
+let NowPicks = null;
+let NowMore = null;
 let React = null;
 let renderToStaticMarkup = null;
 try {
@@ -89,61 +91,75 @@ try {
   const dir = fs.mkdtempSync(path.join(cacheDir, 'airp-now-'));
   const file = path.join(dir, 'NowPanel.mjs');
   fs.writeFileSync(file, out.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? out.outputFiles[0].text, 'utf-8');
-  ({ NowPanel } = await import(pathToFileURL(file).href));
+  ({ NowPicks, NowMore } = await import(pathToFileURL(file).href));
   fs.rmSync(dir, { recursive: true, force: true });
 } catch (err) {
   console.error('render bootstrap unavailable, skipping group:', err?.message ?? err);
 }
-const skip = NowPanel ? false : 'esbuild/react unavailable';
+const skip = NowPicks ? false : 'esbuild/react unavailable';
 const noop = () => {};
-const render = (props) => renderToStaticMarkup(React.createElement(NowPanel, {
-  open: false, onOpenChange: noop, picks: [], freshCount: 0, onSlip: noop, onLine: noop, ask: 'available', onAsk: noop, ...props,
+const renderPicks = (props) => renderToStaticMarkup(React.createElement(NowPicks, { picks: [], onSlip: noop, onLine: noop, ...props }));
+const renderMore = (props) => renderToStaticMarkup(React.createElement(NowMore, {
+  open: false, onOpenChange: noop, count: 0, ask: 'available', onAsk: noop, ...props,
 }));
 
-test('closed: only the ✦ button, with the ink count when there is something new', { skip }, () => {
-  const html = render({ freshCount: 2 });
-  assert.match(html, /data-testid="now-button"/);
-  assert.match(html, /data-testid="now-count">2</);
-  assert.doesNotMatch(html, /now-card/);
-  assert.doesNotMatch(render({ freshCount: 0 }), /now-count/);
-});
-
-test('open: note, picks (slip and line), the full list, ask the writer', { skip }, () => {
+test('above the input: the hint line, then up to three picks (slip and line)', { skip }, () => {
   const picks = m.nowPicks({ slips: [slip('roll', { by: 'pal', glyph: '🎲' })], lines: { pal: [line('opt:who', 'Who is Su He?')] } });
-  const html = render({
-    open: true,
-    picks,
-    note: { by: 'pal', text: 'Ask whoever saw her first.' },
-    faces: { pal: { name: 'Xia Cheng' } },
-    children: React.createElement('div', { 'data-testid': 'rail' }),
-  });
-  assert.match(html, /data-testid="now-card"/);
+  const html = renderPicks({ picks, note: { by: 'pal', text: 'Ask whoever saw her first.' }, faces: { pal: { name: 'Xia Cheng' } } });
   assert.match(html, /data-testid="now-note"[^>]*>.*Xia Cheng.*Ask whoever saw her first\./);
+  assert.ok(html.indexOf('data-testid="now-note"') < html.indexOf('data-testid="now-picks"'), 'the hint line first');
   assert.match(html, /data-pick="slip:roll"/);
   assert.match(html, /data-pick="line:opt:who"[^>]*>.*Who is Su He\?/);
-  assert.match(html, /data-testid="rail"/);
-  assert.match(html, /data-testid="now-ask"/);
-  assert.doesNotMatch(html, /data-testid="now-ask" disabled/);
-  assert.doesNotMatch(html, /now-count/, 'no ink count while open');
+  assert.match(html, /class="now-card__picks writer-now__picks"/, 'the forced tutorial points at this list');
 });
 
-test('open with nothing suggested: the empty line; asking greyed out with its reason', { skip }, () => {
-  const html = render({ open: true, ask: 'writing' });
-  assert.match(html, /data-testid="now-empty"/);
-  assert.match(html, /data-testid="now-ask" disabled=""/);
-  assert.match(html, /already working/i);
+test('no hint written: one plain line; nothing to pick → no list at all', { skip }, () => {
+  const empty = renderPicks({});
+  assert.match(empty, /data-testid="now-hint"/);
+  assert.doesNotMatch(empty, /data-testid="now-picks"/);
+  assert.match(renderPicks({ picks: m.nowPicks({ slips: [slip('a')], lines: {} }) }), /data-testid="now-hint"[^>]*>Tell the writer what you do, or pick one below\./);
+});
+
+test('under the input: 「全部选项 · N」 folds the full list; 「↻ 换一批」 asks the writer, greyed out with its reason', { skip }, () => {
+  const rail = React.createElement('div', { 'data-testid': 'rail' });
+  const closed = renderMore({ count: 7, children: rail });
+  assert.match(closed, /data-testid="now-all"[^>]*aria-expanded="false"[^>]*>All options · 7/);
+  assert.doesNotMatch(closed, /data-testid="rail"/, 'folded until asked');
+  assert.match(closed, /data-testid="now-ask"/);
+  assert.doesNotMatch(closed, /data-testid="now-ask"[^>]*disabled/);
+  assert.match(closed, /↻ <\/span>New suggestions/);
+  const open = renderMore({ open: true, count: 7, children: rail });
+  assert.match(open, /data-testid="now-list"[\s\S]*data-testid="rail"/);
+  const busy = renderMore({ ask: 'writing' });
+  assert.match(busy, /data-testid="now-ask" disabled=""/);
+  assert.match(busy, /already working/i);
+  assert.doesNotMatch(busy, /now-all/, 'no list, no link');
 });
 
 // ── the wiring (source checks: App is too big to render here) ──
 
-test('App: ✦ rides beside the ✎, the list moved out of the drawer, the hint is sent directly', () => {
-  const app = read('src/App.tsx');
-  assert.match(app, /beside=\{streamOn \? \(\{ onSlip, closeSheet \}\) => \(\s*<NowPanel/);
-  assert.match(app, /<NowPanel[\s\S]*?<ChoiceRail[\s\S]*?<\/NowPanel>/);
-  assert.doesNotMatch(app, /optionCount=\{/, 'the drawer no longer carries the 「选项」 page');
-  assert.match(app, /if \(tab === 'options'\) \{ setNowOpen\(true\); return; \}/, 'a guide step for 「选项」 opens ✦');
-  assert.match(app, /submitWriterText\(t\(PLAY_HINT_REQUEST\), undefined, true, t\(/, 'sent at once, shown as a short request');
+test('WriterFab: the ✦ button and the hover tray are gone; the sheet carries the picks, the list and 换一批', () => {
   const fab = read('src/components/chrome/WriterFab.tsx');
-  assert.match(fab, /\{beside\?\.\(\{ onSlip:/);
-  assert.match(read('src/components/chrome/WriterFab.tsx'), /className="writer-fab__buttons"/);
+  assert.doesNotMatch(fab, /beside\??[:(]|now-fab|writer-tray/);
+  assert.match(fab, /<NowPicks picks=\{now\.picks\} note=\{now\.note\} faces=\{faces\} onSlip=\{takeSlip\} onLine=\{sayLine\} \/>/);
+  assert.match(fab, /<NowMore open=\{now\.listOpen\} onOpenChange=\{now\.onListOpenChange\} count=\{now\.listCount \+ restSlips\.length\} ask=\{now\.ask\} onAsk=\{now\.onAsk\}>/);
+  // The slips the three picks leave out stay reachable, under 「全部选项」, before the layer's list.
+  assert.match(fab, /const restSlips = now \? slips\.filter\(\(slip\) => !picked\.has\(slip\.key\)\) : \[\];/);
+  // `?` opens the sheet, as it opened ✦.
+  assert.match(fab, /if \(event\.key !== '\?' \|\| event\.metaKey/);
+  assert.match(fab, /className="writer-fab__buttons"/);
+  const css = read('src/components/chrome/now-panel.css');
+  assert.doesNotMatch(css, /now-fab|--character-dock-fab-room/, 'nothing sized for two buttons is left');
+});
+
+test('App: the list lives in the ✎ sheet, a 「选项」 request opens it unfolded, the hint is sent directly', () => {
+  const app = read('src/App.tsx');
+  assert.doesNotMatch(app, /<NowPanel|beside=/);
+  assert.match(app, /now=\{streamOn \? \{[\s\S]*?list: \(\s*<ChoiceRail[\s\S]*?\} : undefined\}/);
+  assert.doesNotMatch(app, /optionCount=\{/, 'the drawer no longer carries the 「选项」 page');
+  assert.match(app, /if \(tab === 'options'\) \{ setNowListOpen\(true\); if \(!writerSheetOpenRef\.current\) onWriterOpenChangeRef\.current\(true\); return; \}/, 'a guide step for 「选项」 opens the ✎ sheet');
+  assert.match(app, /onAsk: askWriterForHint,/);
+  assert.match(app, /submitWriterText\(t\(PLAY_HINT_REQUEST\), undefined, true, t\(/, 'sent at once, shown as a short request');
+  const layout = read('src/lib/drawer-layout.ts');
+  assert.doesNotMatch(layout, /'\.now-card'/);
 });

@@ -48,13 +48,20 @@ export interface PlayerPanelProps {
   sheets?: WorldSheets;
 }
 
-/** The player's own panel, opened from `.prototype-player-orb`. */
+export type PlayerPanelTab = 'state' | 'skills';
+
+/**
+ * The player's own panel, opened from `.prototype-player-orb`. Its two tabs, 「状态」 and 「技能」, are what the two
+ * always-visible chips beside the avatar used to open (the design notes;folded them in here: 「按钮有点
+ * 太多了」) — the same content, one press on the avatar away.
+ */
 export function PlayerPanel({ open, onClose, name, avatar, blurb, states, carried, onOpenBelongings, sheets }: PlayerPanelProps): React.ReactElement | null {
   const { t } = useLocale();
   const rootRef = useRef<HTMLElement | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  useEffect(() => { if (!open) setSheetOpen(false); }, [open]);
+  const [tab, setTab] = useState<PlayerPanelTab>('state');
+  useEffect(() => { if (!open) setTab('state'); }, [open]);
   const sheet = sheets?.rules && sheets.player ? sheets.player : null;
+  const sheetOpen = tab === 'skills';
 
   // Esc: App already syncs `profile` into the focus coordinator (syncFocus('profile', …)), so it is not re-registered here.
 
@@ -83,13 +90,21 @@ export function PlayerPanel({ open, onClose, name, avatar, blurb, states, carrie
           <div className="prototype-small">{t('PLAYER CHARACTER')}</div>
         </span>
       </header>
+      {/* Both tabs whenever there is anything to show (the chips' rule 「一眼可见」). */}
+      {(states.length > 0 || sheet) && <div className="player-panel__tabs" role="tablist" aria-label={name}>
+        <button type="button" role="tab" className="player-panel__tab" data-avatar-state="player" data-testid="player-tab-state" aria-selected={tab === 'state'} onClick={() => setTab('state')}>
+          {t('Status')}
+        </button>
+        <button type="button" role="tab" className="player-panel__tab" data-avatar-skills="player" data-testid="open-character-sheet" aria-selected={tab === 'skills'} onClick={() => setTab('skills')}>
+          {t('Skills')}
+        </button>
+      </div>}
+      {tab === 'state' && (<>
       <p>{blurb}</p>
-      {states.length > 0 && (
-        <div className="player-panel__section">
-          <p className="state-panel__kicker">{t('How you are')}</p>
-          <StateLines states={states} />
-        </div>
-      )}
+      <div className="player-panel__section">
+        <p className="state-panel__kicker">{t('How you are')}</p>
+        {states.length > 0 ? <StateLines states={states} /> : <p className="avatar-sheet__empty">{t('Nothing unusual right now.')}</p>}
+      </div>
       <div className="player-panel__actions">
         <button type="button" className="player-panel__bag" data-writer-keep-open onClick={() => { onClose(); onOpenBelongings(); }}>
           {t('Belongings · {n}', { n: carried })}
@@ -99,20 +114,15 @@ export function PlayerPanel({ open, onClose, name, avatar, blurb, states, carrie
           {t('Account')}
           <PlayerAccountDot />
         </button>
-        {sheet && (
-          <button type="button" className="player-panel__bag" data-testid="open-character-sheet" aria-expanded={sheetOpen} onClick={() => setSheetOpen((v) => !v)}>
-            {t('Character sheet')}
-          </button>
-        )}
       </div>
-      {sheet && sheetOpen && sheets?.rules && (
+      </>)}
+      {sheetOpen && sheets?.rules && sheet ? (
         <div className="player-panel__section player-panel__sheet">
-          <p className="state-panel__kicker">{t('Skills')}</p>
           <SheetBody sheet={sheet} rules={sheets.rules} canUse testId="player-sheet" />
           <CompanionSkills sheets={sheets} />
           <InspirationRoll inspiration={sheets.inspiration} system={sheets.rules.system} />
         </div>
-      )}
+      ) : sheetOpen && <p className="avatar-sheet__empty" data-testid="player-no-skills">{t('No skills are written for this world.')}</p>}
     </section>
   );
 }
